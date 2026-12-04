@@ -300,6 +300,19 @@ class DojoMetaConnection:
                 pass
         return status
 
+    def disconnect(self, client_id: int) -> MetaConnectionStatus:
+        """Forget the stored connection and its token; repeating it is harmless."""
+        self._require_active_organization()
+        if self._store.delete_active() and self._audit is not None:  # type: ignore[attr-defined]
+            try:
+                self._audit.append(AuditEvent(  # type: ignore[attr-defined]
+                    action="meta.disconnected", actor=str(client_id), occurred_at=self._now(),
+                    details={},
+                ))
+            except Exception:
+                pass
+        return MetaConnectionStatus(health=META_HEALTH_NOT_CONNECTED)
+
     def get_status(self) -> MetaConnectionStatus:
         self._require_active_organization()
         now = self._now()

@@ -51,6 +51,16 @@ class UploadPanelTest {
         compose.onNodeWithText("Aktarım bitti; sunucuda işleniyor").assertExists()
         compose.onNodeWithText("Aktif Pakete eklendi").assertDoesNotExist()
     }
+    @Test fun finalizedUploadLeavesTheListForTheMontage() {
+        show(UploadPhase.FINALIZED)
+        compose.onNodeWithTag("upload-row-${row(UploadPhase.FINALIZED).id}").assertDoesNotExist()
+    }
+    @Test fun progressUsesReadableSizeUnits() {
+        show(UploadPhase.UPLOADING)
+        // Unit text is locale-dependent (Formatter); the raw "bayt" count must be gone.
+        compose.onNodeWithText("· 100%", substring = true).assertExists()
+        compose.onNodeWithText("bayt", substring = true).assertDoesNotExist()
+    }
     @Test fun preparationDoesNotClaimUploadedPercentage() {
         show(UploadPhase.PREPARING)
         compose.onNodeWithText("Dosya doğrulanıyor; henüz aktarım değil").assertExists()
@@ -160,7 +170,7 @@ class UploadPanelTest {
         compose.setContent { DojoTheme { Column(Modifier.verticalScroll(rememberScrollState())) {
             UploadPanel(listOf(active, paused, retry), null, {}, {}, { _, _ -> }, { _, _ -> }, {}, canMutate = false)
         } } }
-        compose.onNodeWithText("Fotoğraf/video seç").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("Fotoğraf/video seç").assertIsNotEnabled()
         compose.onNodeWithText("Duraklat").assertIsEnabled()
         compose.onNodeWithText("Devam et").assertIsEnabled()
         compose.onNodeWithText("Tekrar dene").assertIsNotEnabled()
@@ -181,7 +191,7 @@ class UploadPanelTest {
                     selectionPackageId = 42, onSelectPackage = { uris, id -> selected.add(uris to id) }, canMutate = access.value) }
             }
         }
-        compose.onNodeWithText("Fotoğraf/video seç").performClick()
+        compose.onNodeWithContentDescription("Fotoğraf/video seç").performClick()
         compose.runOnIdle { access.value = false }
         compose.runOnIdle { registry.dispatchResult(requests.first(), listOf(uri)) }
         compose.runOnIdle {
@@ -210,7 +220,7 @@ class UploadPanelTest {
                     selectionPackageId = 42, onSelectPackage = { _, _ -> selections++ }, canMutate = access.value, selectionContext = context.value) }
             }
         }
-        compose.onNodeWithText("Fotoğraf/video seç").performClick()
+        compose.onNodeWithContentDescription("Fotoğraf/video seç").performClick()
         compose.runOnIdle { access.value = false; context.value = null }
         compose.runOnIdle { registry.dispatchResult(launchedCode, android.app.Activity.RESULT_OK, android.content.Intent().setData(android.net.Uri.parse("content://test/file"))) }
         compose.runOnIdle { assertEquals(0, selections) }
@@ -232,7 +242,7 @@ class UploadPanelTest {
                     selectionPackageId = 42, onSelectPackage = { _, _ -> selections++ }, canMutate = access.value, selectionContext = context.value) }
             }
         }
-        compose.onNodeWithText("Fotoğraf/video seç").performClick()
+        compose.onNodeWithContentDescription("Fotoğraf/video seç").performClick()
         compose.runOnIdle { registry.dispatchResult(requests.first(), listOf(android.net.Uri.parse("content://test/file"))) }
         // Permission request only exists on API 33+ when notifications are not already granted.
         org.junit.Assume.assumeTrue(requests.size == 2)
@@ -257,7 +267,7 @@ class UploadPanelTest {
                     onSelectPackage = { _, _ -> selections++ }, canMutate = access.value, selectionContext = context.value) }
             }
         }
-        compose.onNodeWithText("Fotoğraf/video seç").performClick()
+        compose.onNodeWithContentDescription("Fotoğraf/video seç").performClick()
         compose.runOnIdle { access.value = false }
         compose.runOnIdle { registry.dispatchResult(requests.first(), listOf(android.net.Uri.parse("content://test/file"))) }
         compose.runOnIdle { if (requests.size == 2) registry.dispatchResult(requests.last(), false) }

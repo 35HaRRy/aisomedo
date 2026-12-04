@@ -78,3 +78,28 @@ def test_provider_failure_is_safe_and_does_not_connect(status, code, expected):
     assert response.status_code == expected
     assert "private-token" not in response.text
     assert meta.get_status().health == "not_connected"
+
+
+def test_disconnect_requires_app_authentication():
+    client, _, _ = make_api()
+    assert client.delete("/api/meta/instagram").status_code == 401
+
+
+def test_disconnect_removes_token_and_is_idempotent():
+    client, meta, headers = make_api()
+    meta._instagram_provider = adapters.HttpInstagramTokenProvider(
+        http_client=httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(
+            200, json={"user_id": "178414000000001", "username": "dojo"},
+        )))
+    )
+    assert client.post("/api/meta/instagram/token", headers=headers,
+                       json={"access_token": "private-instagram-token"}).status_code == 200
+    response = client.delete("/api/meta/instagram", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["health"] == "not_connected"
+    assert response.json()["ig_username"] is None
+    assert client.get("/api/meta/status", headers=headers).json()["health"] == "not_connected"
+    assert meta._store.get_active_snapshot() is None
+    again = client.delete("/api/meta/instagram", headers=headers)
+    assert again.status_code == 200
+    assert again.json()["health"] == "not_connected"

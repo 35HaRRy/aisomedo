@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Empty-state illustration palette; mirrors DojoTheme light tokens. -->
+<resources>
+    <color name="empty_bg">#FFEFF5FF</color>
+    <color name="empty_card">#FFFFFFFF</color>
+    <color name="empty_line">#FFDCE4EF</color>
+    <color name="empty_muted">#FFB7C4D6</color>
+    <color name="empty_primary">#FF2563EB</color>
+    <color name="empty_primary_soft">#FF93B6F5</color>
+    <color name="empty_accent">#FF008568</color>
+</resources>

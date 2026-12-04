@@ -97,6 +97,14 @@ def connect_instagram_token(
     return StatusOut(**status.to_dict())
 
 
+@router.delete("/instagram", response_model=StatusOut)
+def disconnect_instagram(
+    client: Client = Depends(get_current_client),
+    meta: Any = Depends(get_meta),
+) -> StatusOut:
+    return StatusOut(**meta.disconnect(client.id).to_dict())
+
+
 @router.post("/oauth/start", response_model=StartOut)
 def oauth_start(
     body: StartIn,

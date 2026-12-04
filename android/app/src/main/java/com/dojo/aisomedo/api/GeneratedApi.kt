@@ -80,6 +80,8 @@ data class BrandingDefaultsOut(
     @SerialName("intro_asset") val introAsset: String?,
     @SerialName("intro_duration") val introDuration: Double?,
     @SerialName("logo_asset") val logoAsset: String?,
+    @SerialName("logo_name") val logoName: String? = null,
+    @SerialName("logo_updated_at") val logoUpdatedAt: String? = null,
     @SerialName("outro_asset") val outroAsset: String?,
     @SerialName("outro_duration") val outroDuration: Double?,
 )

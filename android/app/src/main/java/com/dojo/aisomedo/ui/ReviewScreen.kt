@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
@@ -31,8 +32,8 @@ import java.time.*
     val target = state.target ?: return
     Column(Modifier.fillMaxWidth().widthIn(max = 720.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Heading(R.string.review_title)
-        TextButton(onClick = onClose, modifier = Modifier.testTag("review-close")) { Text(stringResource(R.string.close)) }
-        CollapsiblePanel(state.detail?.review?.packageFolder ?: target.packageFolder ?: stringResource(R.string.package_summary), actions = {
+        TextButton(onClick = onClose, modifier = Modifier.testTag("review-close")) { IconLabel(Icons.Default.Close, stringResource(R.string.close)) }
+        CollapsiblePanel(state.detail?.review?.packageFolder ?: target.packageFolder ?: stringResource(R.string.package_summary), icon = PackageIcon, actions = {
             IconButton(onClick = onRefresh, enabled = !state.busy, modifier = Modifier.testTag("review-refresh")) {
                 Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.review_refresh))
             }
@@ -69,7 +70,7 @@ import java.time.*
             }
         } else {
             Text(stringResource(if (target.occurrenceId != null) R.string.empty_package else R.string.loading))
-            if (target.occurrenceId != null) Button(onClick = { onAction(ReviewAction.UPLOAD) }, enabled = enabled && !state.busy) { Text(stringResource(R.string.review_upload)) }
+            if (target.occurrenceId != null) Button(onClick = { onAction(ReviewAction.UPLOAD) }, enabled = enabled && !state.busy) { IconLabel(UploadIcon, stringResource(R.string.review_upload)) }
         }
         state.publication?.get("status")?.let { value ->
             Text(stringResource(when (value.toString().trim('"')) {
@@ -91,8 +92,8 @@ import java.time.*
             when (target.action) {
                 ReviewAction.SKIP -> {
                     Text(stringResource(R.string.review_skip_warning))
-                    Button(onClick = onSkip, enabled = enabled && state.canDecide, modifier = Modifier.testTag("review-confirm-skip")) { Text(stringResource(R.string.review_confirm_skip)) }
-                    TextButton(onClick = { onAction(ReviewAction.REVIEW) }, enabled = !state.busy) { Text(stringResource(R.string.cancel)) }
+                    Button(onClick = onSkip, enabled = enabled && state.canDecide, modifier = Modifier.testTag("review-confirm-skip")) { IconLabel(Icons.Default.Close, stringResource(R.string.review_confirm_skip)) }
+                    TextButton(onClick = { onAction(ReviewAction.REVIEW) }, enabled = !state.busy) { IconLabel(Icons.Default.Close, stringResource(R.string.cancel)) }
                 }
                 ReviewAction.RESCHEDULE -> RescheduleForm(state, enabled, onReschedule) { onAction(ReviewAction.REVIEW) }
                 else -> Unit
@@ -113,11 +114,13 @@ import java.time.*
     val canEdit = enabled && state.copy(issue = state.issue.takeUnless { it == ReviewIssue.INVALID_TIME }).canDecide
     val canSubmit = canEdit && futureIstanbulInstant(date, time, now.toInstant(), state.nextRegularAt) != null
     val access by rememberUpdatedState(canEdit)
-    Text(stringResource(R.string.timezone))
-    OutlinedButton(onClick = { DatePickerDialog(context, { _, year, month, day -> if (access) dateText = LocalDate.of(year, month + 1, day).toString() }, date.year, date.monthValue - 1, date.dayOfMonth).show() }, enabled = canEdit, modifier = Modifier.fillMaxWidth().testTag("review-date")) { Text(stringResource(R.string.review_date, dateText)) }
-    OutlinedButton(onClick = { TimePickerDialog(context, { _, hour, minute -> if (access) timeText = LocalTime.of(hour, minute).toString() }, time.hour, time.minute, true).show() }, enabled = canEdit, modifier = Modifier.fillMaxWidth().testTag("review-time")) { Text(stringResource(R.string.review_time, timeText)) }
-    Button(onClick = { if (canSubmit) onSubmit(date, time) }, enabled = canSubmit, modifier = Modifier.testTag("review-confirm-reschedule")) { Text(stringResource(R.string.review_confirm_reschedule)) }
-    TextButton(onClick = onCancel, enabled = !state.busy) { Text(stringResource(R.string.cancel)) }
+    InfoNote(stringResource(R.string.timezone))
+    OutlinedButton(onClick = { DatePickerDialog(context, { _, year, month, day -> if (access) dateText = LocalDate.of(year, month + 1, day).toString() }, date.year, date.monthValue - 1, date.dayOfMonth).show() }, enabled = canEdit, modifier = Modifier.fillMaxWidth().testTag("review-date")) { IconLabel(Icons.Default.DateRange, stringResource(R.string.review_date, dateText)) }
+    OutlinedButton(onClick = { TimePickerDialog(context, { _, hour, minute -> if (access) timeText = LocalTime.of(hour, minute).toString() }, time.hour, time.minute, true).show() }, enabled = canEdit, modifier = Modifier.fillMaxWidth().testTag("review-time")) { IconLabel(ClockIcon, stringResource(R.string.review_time, timeText)) }
+    ActionRow {
+        TextButton(onClick = onCancel, enabled = !state.busy) { IconLabel(Icons.Default.Close, stringResource(R.string.cancel)) }
+        Button(onClick = { if (canSubmit) onSubmit(date, time) }, enabled = canSubmit, modifier = Modifier.testTag("review-confirm-reschedule")) { IconLabel(Icons.Default.DateRange, stringResource(R.string.review_confirm_reschedule)) }
+    }
 }
 
 fun reviewIssueLabel(issue: ReviewIssue) = when (issue) {
@@ -134,18 +137,20 @@ fun reviewIssueLabel(issue: ReviewIssue) = when (issue) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionHeading(R.string.review_continue_title)
         state.target?.packageFolder?.let { Text(it) }
-        Text(stringResource(if (state.continuing) R.string.review_continue_waiting else R.string.review_continue_help))
-        state.issue?.let { Text(stringResource(reviewIssueLabel(it)), color = MaterialTheme.colorScheme.error) }
+        InfoNote(stringResource(if (state.continuing) R.string.review_continue_waiting else R.string.review_continue_help))
+        state.issue?.let { InfoNote(stringResource(reviewIssueLabel(it)), error = true) }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         val retry = state.issue == ReviewIssue.RENDER_FAILED
+        ActionRow {
+        TextButton(onClick = onClose) { IconLabel(Icons.Default.Close, stringResource(R.string.close)) }
+        TextButton(onClick = onRefresh, enabled = !state.busy) { IconLabel(Icons.Default.Refresh, stringResource(R.string.refresh)) }
+        TextButton(onClick = { onAction(ReviewAction.RESCHEDULE) }, enabled = enabled && state.canDecide) { IconLabel(Icons.Default.DateRange, stringResource(R.string.review_reschedule)) }
+        TextButton(onClick = { onAction(ReviewAction.SKIP) }, enabled = enabled && state.canDecide) { IconLabel(Icons.Default.Close, stringResource(R.string.review_skip)) }
         Button(onClick = { onContinue(uploadRows, retry) }, enabled = enabled && !state.busy && !state.continuing &&
             state.issue !in setOf(ReviewIssue.UNCERTAIN, ReviewIssue.PACKAGE_CHANGED, ReviewIssue.ALREADY_HANDLED), modifier = Modifier.testTag("review-continue")) {
-            Text(stringResource(if (retry) R.string.retry else R.string.review_continue))
+            IconLabel(if (retry) Icons.Default.Refresh else Icons.Default.ArrowForward, stringResource(if (retry) R.string.retry else R.string.review_continue))
         }
-        TextButton(onClick = { onAction(ReviewAction.SKIP) }, enabled = enabled && state.canDecide) { Text(stringResource(R.string.review_skip)) }
-        TextButton(onClick = { onAction(ReviewAction.RESCHEDULE) }, enabled = enabled && state.canDecide) { Text(stringResource(R.string.review_reschedule)) }
-        TextButton(onClick = onRefresh, enabled = !state.busy) { Text(stringResource(R.string.refresh)) }
-        TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+        }
         HorizontalDivider()
     }
 }

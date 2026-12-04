@@ -404,6 +404,10 @@ class AppViewModel(
         authenticated(current, epoch)
     }
 
+    /** Organization logo for a pairing code; null when it has none or the code is unknown. */
+    suspend fun pairingLogo(code: String): ByteArray? = try { DojoApi(state.value.origin, null, versionCode, http).pairingLogo(code) }
+        catch (e: CancellationException) { throw e } catch (_: Exception) { null }
+
     fun pair(code: String, name: String) {
         if (state.value.phase != Phase.PAIRING || !network.value.connected) return
         if (code.isBlank() || name.isBlank()) { mutable.update { it.copy(issue = UiIssue.INVALID_INPUT) }; return }
@@ -894,6 +898,16 @@ class AppViewModel(
             mutable.update { it.copy(instagram = status) }
         }
     }
+    fun disconnectInstagram() {
+        mutation("instagram") { current ->
+            val status = api().disconnectInstagram()
+            checkSession(current)
+            // A finished attempt ("selected", failed) describes the removed account; keep only one still in progress.
+            val live = state.value.attempt?.takeIf { it.status == "pending" || it.status == "completed" }
+            if (live == null) saved.remove<String>("oauth_attempt")
+            mutable.update { it.copy(instagram = status, attempt = live) }
+        }
+    }
     fun startOAuth(openUrl: (String) -> Unit) {
         if (!admit("instagram")) return
         val epoch = network.value.epoch
@@ -929,14 +943,16 @@ class AppViewModel(
             mutable.update { it.copy(instagram = status, attempt = AttemptOut(emptyList(), attempt.id, "selected")) }
         }
     }
-    fun uploadAsset(field: String, bytes: ByteArray, selectionBinding: String? = currentBinding) {
+    fun uploadAsset(field: String, bytes: ByteArray, selectionBinding: String? = currentBinding, name: String? = null) {
         require(field in listOf("logo_asset", "intro_asset", "outro_asset"))
         if (selectionBinding == null || selectionBinding != currentBinding) return
-        if (state.value.busy) {
+        // A picked file arrives right after the picker returns, while the live stream reconnects; wait that out, not an outage.
+        fun settling(value: AppUiState) = value.networkConnected && (value.busy || value.livePhase == LivePhase.CONNECTING || value.livePhase == LivePhase.SYNCING)
+        if (settling(state.value)) {
             val current = generation
             viewModelScope.launch {
-                state.first { !it.busy || generation != current || currentBinding != selectionBinding }
-                if (generation == current && currentBinding == selectionBinding) uploadAsset(field, bytes, selectionBinding)
+                state.first { !settling(it) || generation != current || currentBinding != selectionBinding }
+                if (generation == current && currentBinding == selectionBinding) uploadAsset(field, bytes, selectionBinding, name)
             }
             return
         }
@@ -946,7 +962,7 @@ class AppViewModel(
         }
         mutation(if (field == "logo_asset") "logo" else "cards") { current ->
             val epoch = network.value.epoch
-            val uploaded = api().uploadBranding(bytes)
+            val uploaded = api().uploadBranding(bytes, name)
             checkSession(current)
             saved["pending_$field"] = uploaded.asset; saved["preview_$field"] = uploaded.previewUrl
             mutable.update { it.copy(pendingAssets = it.pendingAssets + (field to uploaded)) }

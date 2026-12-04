@@ -234,6 +234,8 @@ class DojoApi(private val origin: String, private val token: String?, private va
 
     suspend fun compat(): CompatInfo = decode(request("GET", "/api/compat"))
     suspend fun pair(code: String, name: String): PairingOut = decode(request("POST", "/api/pairing/validate", json.encodeToJsonElement(ValidateIn(code, "device", name))))
+    suspend fun pairingLogo(code: String): ByteArray =
+        bytes("GET", "/api/pairing/branding/logo?code=${java.net.URLEncoder.encode(code, "UTF-8")}", authenticated = false)
     suspend fun me(): ClientOut = decode(request("GET", "/api/pairing/me"))
     suspend fun revokeClient(id: Int) { request("POST", "/api/pairing/clients/$id/revoke") }
     suspend fun dashboard(): DashboardOut = decode(request("GET", "/api/dashboard"))
@@ -266,13 +268,14 @@ class DojoApi(private val origin: String, private val token: String?, private va
     suspend fun patchBranding(changes: JsonObject): BrandingDefaultsOut = decode(request("PATCH", "/api/settings/branding", changes))
     suspend fun skipCards(): SetupOut = decode(request("POST", "/api/setup/cards/skip"))
     suspend fun instagram(): StatusOut = decode(request("GET", "/api/meta/status"))
+    suspend fun disconnectInstagram(): StatusOut = decode(request("DELETE", "/api/meta/instagram"))
     suspend fun connectInstagramToken(token: String): StatusOut = decode(request("POST", "/api/meta/instagram/token", buildJsonObject { put("access_token", token) }))
     suspend fun startOAuth(): StartOut = decode(request("POST", "/api/meta/oauth/start", buildJsonObject {}))
     suspend fun oauthAttempt(id: String): AttemptOut = decode(request("GET", "/api/meta/oauth/attempts/${segment(id)}"))
     suspend fun selectAccount(attemptId: String, igUserId: String): StatusOut = decode(request("POST", "/api/meta/oauth/attempts/${segment(attemptId)}/select", buildJsonObject { put("ig_user_id", igUserId) }))
-    suspend fun uploadBranding(bytes: ByteArray): BrandingAssetOut {
+    suspend fun uploadBranding(bytes: ByteArray, name: String? = null): BrandingAssetOut {
         require(bytes.size <= 10 * 1024 * 1024)
-        val result = this.bytes("POST", "/api/settings/branding/assets", bytes.toRequestBody("application/octet-stream".toMediaType()))
+        val result = this.bytes("POST", "/api/settings/branding/assets" + (name?.let { "?name=${segment(it)}" } ?: ""),bytes.toRequestBody("application/octet-stream".toMediaType()))
         return try { json.decodeFromString<BrandingAssetOut>(result.toString(Charsets.UTF_8)) }
         catch (_: SerializationException) { throw SerializationException("Invalid server response") }
     }

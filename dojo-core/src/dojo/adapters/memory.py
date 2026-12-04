@@ -1138,6 +1138,15 @@ class InMemoryStore:
             )
             return self._meta_conn
 
+    @emits("settings", "setup", "dashboard", result=True)
+    def delete_active(self) -> bool:
+        with self._meta_lock:
+            removed = self._meta_conn is not None or self._meta_enc_token is not None
+            self._meta_conn = None
+            self._meta_enc_token = None
+            self._meta_expires_at = None
+            return removed
+
     def get_raw_active(self) -> tuple[str, datetime | None] | None:
         with self._meta_lock:
             if self._meta_enc_token:

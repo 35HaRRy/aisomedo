@@ -49,6 +49,7 @@ class DojoAppTest {
                     "/api/settings/branding" -> """{"caption_template":"Dojo #training","intro_asset":null,"intro_duration":null,"logo_asset":null,"outro_asset":null,"outro_duration":null}"""
                     "/api/settings/reminders" -> """{"interval_minutes":60,"delivery_start":"09:00:00","delivery_end":"21:00:00","timezone":"Europe/Istanbul"}"""
                     "/api/meta/status" -> """{"health":"expired","ig_username":"dojo"}"""
+                    "/api/meta/instagram" -> """{"health":"not_connected"}"""
                     "/api/meta/oauth/start" -> """{"attempt_id":"attempt-1","auth_url":"https://www.facebook.com/oauth?state=synthetic"}"""
                     "/api/setup/consent" -> """{"accepted_at":null,"text":"Politika metni","version":2}"""
                     "/api/activity?limit=50" -> """{"events":[{"id":1,"action":"package.created","actor":"system","occurred_at":"2026-10-12T12:00:00Z","details":{}}],"next_cursor":null}"""
@@ -79,20 +80,18 @@ class DojoAppTest {
         compose.setContent { DojoApp(model) {} }
         compose.waitUntil(10000) { model.state.value.canMutate && model.state.value.activity != null }
         compose.onNodeWithText("Bekleyen işlemler").assertDoesNotExist()
-        compose.onNodeWithText("Paket", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Paket").performClick()
         compose.onNodeWithText("Henüz aktif paket yok").assertExists()
-        compose.onNodeWithText("Tamamlananlar", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Tamamlananlar").performClick()
         compose.waitUntil(10000) { model.state.value.completedPackages != null }
-        compose.onNodeWithText("Henüz tamamlanmış paket yok.").assertExists()
-        compose.onNodeWithText("Hareketler", useUnmergedTree = true).performClick()
+        compose.onNodeWithText("Henüz tamamlanmış paket yok").assertExists()
+        compose.onNodeWithContentDescription("Hareketler").performClick()
         compose.onNodeWithText("Onay kutusu").assertExists()
         compose.onNodeWithText("package.created").assertExists()
         androidx.test.espresso.Espresso.pressBack()
         compose.onNodeWithText("Bekleyen işlemler").assertDoesNotExist()
-        compose.onNodeWithText("Ayarlar", useUnmergedTree = true).performClick()
-        compose.onNodeWithText("Sunucuyu değiştir").performScrollTo().performClick()
-        compose.onNodeWithText("Bu cihazın yeniden eşleştirilmesi gerekecek.").assertExists()
-        compose.onNodeWithText("Vazgeç").performClick()
+        compose.onNodeWithContentDescription("Ayarlar").performClick()
+        compose.onNodeWithText("Sunucuyu değiştir").assertDoesNotExist()
         Assert.assertTrue(paths.none { it.startsWith("POST /api/packages") })
     }
     @Test fun emptyPendingOpensPackageEditorWithoutReviewContinuation() {
@@ -101,7 +100,7 @@ class DojoAppTest {
         compose.runOnIdle { emptyPending = true; model.refresh() }
         compose.waitUntil(10000) { model.state.value.canMutate && model.state.value.dashboard?.pendingActions?.isNotEmpty() == true }
         compose.onNodeWithText("Pakete git").performScrollTo().performClick()
-        compose.onNodeWithText("Aktif Paket").assertExists()
+        compose.onNodeWithText("Paket bilgileri").assertExists()
         compose.onNodeWithTag("review-continue").assertDoesNotExist()
         compose.runOnIdle {
             Assert.assertEquals(Destination.PACKAGE, model.state.value.destination)
@@ -148,7 +147,7 @@ class DojoAppTest {
         val dashboard = DashboardOut(time, DashboardInstagramOut("healthy", "dojo"), true, oneoff, listOf(oneoff, regular), null,
             listOf("review_ready", "empty_package", "preparing").mapIndexed { i, state -> DashboardActionOut(time, i, null, null, null, state, null) },
             PlanOut(null, null, false, "Europe/Istanbul"), DashboardWorkerOut("busy", "healthy"))
-        compose.setContent { DojoTheme { Column { DashboardScreen(dashboard, SetupOut(emptyList(), true), false, true, {}, {}) } } }
+        compose.setContent { DojoTheme { Column { DashboardScreen(dashboard, SetupOut(emptyList(), true), false, true, {}) } } }
         listOf("İnceleme hazır", "Paket boş", "Hazırlanıyor", "dojo", "Çalışıyor", "Henüz aktif paket yok", "Tek seferlik yayın", "Düzenli yayın").forEach {
             compose.onNodeWithText(it).assertExists()
         }
@@ -160,7 +159,7 @@ class DojoAppTest {
             emptyList(), PlanOut(null, null, false, "Europe/Istanbul"), DashboardWorkerOut(null, "healthy"))
         var changed: DashboardSlotOut? = null
         compose.setContent { DojoTheme { Column {
-            DashboardScreen(dashboard, null, false, false, {}, {}, onChangeOneoffDate = { value, _, _ -> changed = value })
+            DashboardScreen(dashboard, null, false, false, {}, onChangeOneoffDate = { value, _, _ -> changed = value })
         } } }
         compose.onNodeWithText("Tarihi değiştir").performClick()
         compose.onNodeWithText("Kaydet").performClick()
@@ -175,7 +174,7 @@ class DojoAppTest {
         val stale = mutableStateOf(false)
         val decisions = mutableListOf<Pair<DashboardSlotOut, Boolean>>()
         compose.setContent { DojoTheme { Column {
-            DashboardScreen(dashboard, null, stale.value, false, {}, {}, onDecideOneoff = { value, skip -> decisions.add(value to skip) })
+            DashboardScreen(dashboard, null, stale.value, false, {}, onDecideOneoff = { value, skip -> decisions.add(value to skip) })
         } } }
         compose.onNodeWithText("Atla").performClick()
         compose.runOnIdle { Assert.assertTrue(decisions.isEmpty()) }
@@ -191,7 +190,7 @@ class DojoAppTest {
         val urls = mutableListOf<String>()
         compose.setContent { DojoApp(model) { urls.add(it) } }
         compose.waitUntil(10000) { model.state.value.canMutate }
-        compose.onNodeWithText("Ayarlar", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Ayarlar").performClick()
         compose.waitUntil(10000) { model.state.value.canConfigure("reminders") }
         Assert.assertNull(model.state.value.step)
         compose.onNodeWithText("Kurulumu aç").assertDoesNotExist()
@@ -202,7 +201,7 @@ class DojoAppTest {
         compose.onNodeWithTag("settings-logo").assertExists()
         compose.onNodeWithTag("settings-cards").assertExists()
         compose.onNodeWithText("Dojo #training").performScrollTo().assertExists()
-        compose.onNodeWithText("Instagram ile yetkilendir").performScrollTo().performClick()
+        compose.onNodeWithText("Yetkilendir").performScrollTo().performClick()
         compose.waitUntil(10000) { urls.isNotEmpty() }
         Assert.assertEquals(listOf("https://www.facebook.com/oauth?state=synthetic"), urls)
         compose.onNodeWithText("Politika metni").performScrollTo().assertExists()
@@ -210,6 +209,17 @@ class DojoAppTest {
         compose.onNodeWithText("Bu sürümü kabul et").assertDoesNotExist()
         compose.onNodeWithText("Kartları değiştirmeden devam et").assertDoesNotExist()
         Assert.assertTrue(paths.none { it == "POST /api/setup/consent/accept" })
+    }
+    @Test fun instagramUnlinkAsksBeforeDeleting() {
+        compose.setContent { DojoApp(model) {} }
+        compose.waitUntil(10000) { model.state.value.canMutate }
+        compose.runOnIdle { model.navigate(Destination.SETTINGS) }
+        compose.waitUntil(10000) { model.state.value.canConfigure("instagram") }
+        compose.onNodeWithContentDescription("Instagram bağlantısını kaldır").performScrollTo().performClick()
+        compose.onNodeWithText("Kaydedilmiş Instagram erişim tokenı silinecek", substring = true).assertExists()
+        Assert.assertTrue(paths.none { it == "DELETE /api/meta/instagram" })
+        compose.onNodeWithText("Bağlantıyı kaldır").performClick()
+        compose.waitUntil(10000) { paths.any { it == "DELETE /api/meta/instagram" } }
     }
     @Test fun settingsOfflineDisablesReminderWritesAndReconnect() {
         compose.setContent { DojoApp(model) {} }
@@ -219,7 +229,7 @@ class DojoAppTest {
         compose.runOnIdle { network.value = NetworkStatus(false, 1) }
         compose.waitUntil(5000) { !model.state.value.networkConnected }
         compose.onNodeWithTag("reminder-save").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithText("Instagram ile yetkilendir").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Yetkilendir").performScrollTo().assertIsNotEnabled()
         compose.onNodeWithText("Politika metni").performScrollTo().assertExists()
         compose.onNodeWithTag("navigation-bar").assertExists()
     }
@@ -229,9 +239,9 @@ class DojoAppTest {
         compose.runOnIdle { network.value = NetworkStatus(false, 1) }
         compose.waitUntil(5000) { !model.state.value.networkConnected }
         compose.onNodeWithTag("offline-notice").assertExists()
-        compose.onNodeWithText("Paket", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Paket").performClick()
         compose.onNodeWithTag("package-fetched-at").assertExists()
-        compose.onNodeWithText("Hareketler", useUnmergedTree = true).performClick()
+        compose.onNodeWithContentDescription("Hareketler").performClick()
         compose.onNodeWithText("Onay kutusu").assertExists()
         compose.onNodeWithText("package.created").assertExists()
         compose.onNodeWithTag("activity-fetched-at").assertExists()
@@ -239,10 +249,10 @@ class DojoAppTest {
     }
     @Test fun historyMissingAndEmptyHaveDifferentCopy() {
         val page = mutableStateOf<ActivityPageOut?>(null)
-        compose.setContent { DojoTheme { ActivityScreen(page.value, if (page.value == null) null else 100, false) {} } }
+        compose.setContent { DojoTheme { ActivityScreen(page.value, if (page.value == null) null else 100) } }
         compose.onNodeWithText("Bu bölüm için kayıtlı bilgi yok. Bağlanıp yenileyin.").assertExists()
         compose.runOnIdle { page.value = ActivityPageOut(emptyList(), null) }
-        compose.onNodeWithText("Henüz hareket kaydı yok.").assertExists()
+        compose.onNodeWithText("Henüz hareket kaydı yok").assertExists()
         compose.onNodeWithText("Bu bölüm için kayıtlı bilgi yok. Bağlanıp yenileyin.").assertDoesNotExist()
     }
     @Test fun missingUpdateUrlExplainsUnavailableDownload() {
@@ -291,7 +301,7 @@ class DojoAppTest {
         val state = AppUiState(phase = Phase.READY, networkConnected = false, authoritative = true,
             review = ReviewState(target = ReviewTarget(occurrenceId = 2, packageFolder = "active", action = ReviewAction.UPLOAD), readRequired = false))
         compose.setContent { DojoTheme { Column {
-            ApprovalInbox(dashboard, false, {}, { _, _ -> Assert.fail("Offline inbox action") }, canMutate = state.canMutate)
+            ApprovalInbox(dashboard, false, { _, _ -> Assert.fail("Offline inbox action") }, canMutate = state.canMutate)
             ReviewContinuation(state.review, state.canMutate, emptyList(), { _, _ -> Assert.fail("Offline continuation") }, {}, {}, {})
         } } }
         compose.onNodeWithText("Medya yükle").assertIsNotEnabled()

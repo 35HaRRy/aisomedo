@@ -2,25 +2,35 @@ package com.dojo.aisomedo.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.widget.MediaController
-import android.widget.VideoView
+import android.text.format.Formatter
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.media.MediaMetadataRetriever
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.core.content.FileProvider
 import com.dojo.aisomedo.R
 import com.dojo.aisomedo.api.ResolveConflictIn
 import com.dojo.aisomedo.uploads.*
@@ -44,11 +54,15 @@ data class ConflictSelection(
     }
 }
 
+/** Conflict resolution as its own bordered widget, so it reads as a separate step from the upload row. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable fun ConflictControls(
     row: UploadRecord, busy: Boolean, onResolve: (String, ResolveConflictIn) -> Unit, onRefresh: suspend () -> Unit,
     onPreview: suspend (String, ConflictTarget, File) -> Unit,
     canMutate: Boolean = true,
+    onDismiss: () -> Unit = {}, dismissEnabled: Boolean = false,
 ) {
+    val context = LocalContext.current
     val targets = remember(row.status?.conflicts) { conflictTargets(row.status) }
     var choice by remember { mutableStateOf(ConflictSelection(targetId = targets.firstOrNull()?.mediaId)) }
     var refreshAttempt by remember { mutableIntStateOf(0) }
@@ -59,70 +73,77 @@ data class ConflictSelection(
     LaunchedEffect(canMutate) { if (!canMutate) choice = choice.preview(false) }
     val target = targets.find { it.mediaId == choice.targetId }
     val overwrite = choice.decision == "keep_selected"
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.conflict_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        if (targets.size > 1) Column(Modifier.selectableGroup()) {
-            Text(stringResource(R.string.conflict_target), style = MaterialTheme.typography.labelLarge)
-            targets.forEach { value ->
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(value == target, enabled = !blocked, role = Role.RadioButton,
-                    onClick = { choice = choice.target(value.mediaId) }), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RadioButton(value == target, onClick = null, enabled = !blocked)
-                    Text("${value.filename} · ${value.mediaId}", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                }
+    Surface(Modifier.fillMaxWidth().testTag("conflict-widget"), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (overwrite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.outlineVariant)) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(MergeIcon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            Text(stringResource(R.string.conflict_title), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f).semantics { heading() })
+            IconAction(stringResource(R.string.refresh), Icons.Default.Refresh, canMutate && !busy && !refreshing) { scope.launch {
+                choice = choice.preview(false); refreshing = true; refreshFailed = false
+                try { onRefresh() }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { refreshFailed = true }
+                finally { refreshAttempt++; refreshing = false }
+            } }
+            IconAction(stringResource(R.string.upload_dismiss), Icons.Default.Delete, dismissEnabled, onClick = onDismiss)
+        }
+        if (targets.size > 1) FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            targets.forEachIndexed { index, value ->
+                FilterChip(value == target, onClick = { choice = choice.target(value.mediaId) }, enabled = !blocked,
+                    label = { Text("#${index + 1} · ${formattedTime(value.uploadedAt)}") }, leadingIcon = { Icon(ImageIcon, null, Modifier.size(16.dp)) })
             }
         }
         if (target != null) {
-            Text(target.filename, style = MaterialTheme.typography.titleSmall)
-            Text(stringResource(R.string.conflict_metadata, target.sizeBytes, target.uploadedAt, target.mediaId), style = MaterialTheme.typography.bodySmall)
-            if (!canMutate) Text(stringResource(R.string.offline_media))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Icon(FileIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                Text(target.filename, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(stringResource(R.string.conflict_metadata, Formatter.formatShortFileSize(context, target.sizeBytes), formattedTime(target.uploadedAt)),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            if (!canMutate) InfoNote(stringResource(R.string.offline_media))
             else if (!refreshing) key(target, refreshAttempt) { ConflictPreview(row.id, target, onPreview, { choice = choice.preview(it) }) }
-        } else Text(stringResource(R.string.conflict_no_target), style = MaterialTheme.typography.bodyMedium)
-        Column(Modifier.selectableGroup()) {
-            for ((decision, label) in listOf("keep_both" to R.string.conflict_keep_both, "keep_selected" to R.string.conflict_keep_selected,
-                "keep_target" to R.string.conflict_keep_target)) {
-                val enabled = !blocked && (decision != "keep_selected" || target != null)
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(choice.decision == decision, enabled = enabled, role = Role.RadioButton,
-                    onClick = { choice = choice.choose(decision) }), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RadioButton(choice.decision == decision, onClick = null, enabled = enabled)
-                    Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-                }
+        } else InfoNote(stringResource(R.string.conflict_no_target))
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((decision, label, image) in listOf(Triple("keep_both", R.string.conflict_keep_both, Icons.Default.AddCircle),
+                Triple("keep_selected", R.string.conflict_keep_selected, UploadIcon), Triple("keep_target", R.string.conflict_keep_target, ShieldIcon))) {
+                FilterChip(choice.decision == decision, onClick = { choice = choice.choose(decision) },
+                    enabled = !blocked && (decision != "keep_selected" || target != null),
+                    label = { Text(stringResource(label)) }, leadingIcon = { Icon(image, null, Modifier.size(16.dp)) })
             }
         }
-        ConflictCheckbox(choice.applyAll, !blocked, R.string.conflict_apply_all) { choice = choice.bulk(it) }
-        Text(stringResource(R.string.conflict_bulk_help), style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { ConflictCheckbox(choice.applyAll, !blocked, R.string.conflict_apply_all) { choice = choice.bulk(it) } }
+            InfoNote(stringResource(R.string.conflict_bulk_help), Modifier.width(48.dp))
+        }
         if (overwrite) {
-            Text(stringResource(R.string.conflict_warning), color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyLarge, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
-            if (choice.applyAll) Text(stringResource(R.string.conflict_bulk_warning), color = MaterialTheme.colorScheme.error)
+            InfoNote(stringResource(R.string.conflict_warning), error = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+            if (choice.applyAll) InfoNote(stringResource(R.string.conflict_bulk_warning), error = true)
             ConflictCheckbox(choice.confirmed, !blocked && choice.previewReady, R.string.conflict_confirm) { choice = choice.copy(confirmed = it) }
         }
-        Button(onClick = {
-            val body = choice.body()
-            choice = choice.copy(confirmed = false)
-            onResolve(row.id, body)
-        }, enabled = choice.canApply(blocked), colors = if (overwrite) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
-            contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors()) {
-            Text(stringResource(if (overwrite) R.string.conflict_overwrite else R.string.conflict_apply))
+        if (refreshing) InfoNote(stringResource(R.string.loading), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (refreshFailed) InfoNote(stringResource(R.string.unknown_error), error = true)
+        if (row.pendingDecision != null && !busy) InfoNote(stringResource(R.string.conflict_uncertain), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        if (busy) InfoNote(stringResource(R.string.conflict_resolving), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        ActionRow {
+            Button(onClick = {
+                val body = choice.body()
+                choice = choice.copy(confirmed = false)
+                onResolve(row.id, body)
+            }, enabled = choice.canApply(blocked), colors = if (overwrite) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError) else ButtonDefaults.buttonColors()) {
+                IconLabel(if (overwrite) Icons.Default.Warning else Icons.Default.Check, stringResource(if (overwrite) R.string.conflict_overwrite else R.string.conflict_apply))
+            }
         }
-        TextButton(onClick = { scope.launch {
-            choice = choice.preview(false); refreshing = true; refreshFailed = false
-            try { onRefresh() }
-            catch (e: CancellationException) { throw e }
-            catch (_: Exception) { refreshFailed = true }
-            finally { refreshAttempt++; refreshing = false }
-        } }, enabled = canMutate && !busy && !refreshing) { Text(stringResource(R.string.refresh)) }
-        if (refreshing) Text(stringResource(R.string.loading), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (refreshFailed) Text(stringResource(R.string.unknown_error), color = MaterialTheme.colorScheme.error)
-        if (row.pendingDecision != null && !busy) Text(stringResource(R.string.conflict_uncertain), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        if (busy) Text(stringResource(R.string.conflict_resolving), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
     }
 }
 
 @Composable private fun ConflictCheckbox(checked: Boolean, enabled: Boolean, label: Int, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheckedChange = null, enabled = enabled)
-        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(label), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
     }
 }
 
@@ -176,33 +197,58 @@ data class ConflictSelection(
     video?.let { file -> key(file) {
         NativeVideo(file, label, { loading = false; ready(true) }, { file.delete(); failed = true; loading = false; video = null; ready(false) })
     } }
-    if (loading) Text(stringResource(R.string.conflict_preview_loading), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    if (loading) InfoNote(stringResource(R.string.conflict_preview_loading), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     if (failed) {
-        Text(stringResource(R.string.conflict_preview_failed), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        TextButton(onClick = { ready(false); attempt++ }) { Text(stringResource(R.string.retry)) }
+        InfoNote(stringResource(R.string.conflict_preview_failed), error = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        ActionRow { TextButton(onClick = { ready(false); attempt++ }) { IconLabel(Icons.Default.Refresh, stringResource(R.string.retry)) } }
     }
 }
 
+/** Cover frame with a play button; playback happens full screen in the device's default video player, never inline. */
 @Composable internal fun NativeVideo(file: File, label: String, onReady: () -> Unit, onError: () -> Unit, onDuration: (Double) -> Unit = {}, modifier: Modifier = Modifier.fillMaxWidth().height(240.dp)) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    var player: VideoView? by remember { mutableStateOf(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val ready by rememberUpdatedState(onReady)
     val error by rememberUpdatedState(onError)
     val duration by rememberUpdatedState(onDuration)
-    DisposableEffect(lifecycle) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player?.pause() }
-        lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+    var frame by remember(file) { mutableStateOf<Bitmap?>(null) }
+    var noPlayer by remember(file) { mutableStateOf(false) }
+    DisposableEffect(frame) {
+        val bitmap = frame
+        onDispose { bitmap?.recycle() }
     }
-    AndroidView(factory = { context -> VideoView(context).apply {
-        player = this
-        contentDescription = label
-        val view = this
-        setMediaController(MediaController(context).apply { setAnchorView(view) })
-        setOnPreparedListener { media -> seekTo(1); if (media.duration > 0) duration(media.duration / 1000.0); ready() }
-        setOnErrorListener { _, _, _ -> stopPlayback(); error(); true }
-        setVideoPath(file.absolutePath)
-    } }, modifier = modifier, onRelease = {
-        it.setOnPreparedListener(null); it.setOnErrorListener(null); it.stopPlayback(); player = null
-    })
+    LaunchedEffect(file) {
+        val cover = withContext(Dispatchers.IO) { runCatching {
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(file.absolutePath)
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0 }?.let { duration(it / 1000.0) }
+                retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 720, 1280)
+            } finally { retriever.release() }
+        } }
+        cover.onSuccess { frame = it; ready() }.onFailure { error() }
+    }
+    val play = stringResource(R.string.media_play)
+    Box(modifier.background(Color.Black, MaterialTheme.shapes.medium).semantics { contentDescription = label }
+        .clickable(role = Role.Button, onClickLabel = play) { scope.launch {
+            try {
+                // The caller deletes [file] on dispose, but the external player reads after this screen may be gone: hand it an overwritten copy.
+                val uri = withContext(Dispatchers.IO) {
+                    val target = context.cacheDir.resolve("shared").apply { check(isDirectory || mkdirs()) }.resolve("preview.${file.extension.ifEmpty { "mp4" }}")
+                    file.copyTo(target, overwrite = true)
+                    FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+                }
+                context.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, context.contentResolver.getType(uri) ?: "video/*")
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                noPlayer = false
+            } catch (e: CancellationException) { throw e }
+            catch (_: ActivityNotFoundException) { noPlayer = true }
+            catch (_: Exception) { error() }
+        } }, contentAlignment = Alignment.Center) {
+        frame?.let { Image(it.asImageBitmap(), contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize()) }
+        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)) {
+            Icon(Icons.Default.PlayArrow, contentDescription = play, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.padding(12.dp).size(40.dp))
+        }
+    }
+    if (noPlayer) InfoNote(stringResource(R.string.media_player_missing), error = true)
 }

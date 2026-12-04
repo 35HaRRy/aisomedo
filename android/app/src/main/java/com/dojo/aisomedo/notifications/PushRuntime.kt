@@ -28,6 +28,8 @@ class PushRuntime private constructor(private val context: Context) {
     val failure = registration.failure
     val availability = combine(mutableAvailability, registration.ready, failure, ::registrationAvailability)
         .stateIn(scope, SharingStarted.Eagerly, PushAvailability.UNCONFIGURED)
+    /** Same answer as [availability].notificationsOn, but current right after [refresh] ([availability] is derived on another thread). */
+    val notificationsOn get() = mutableAvailability.value.notificationsOn
     private val mutableReceipts = MutableSharedFlow<PushReceipt>(extraBufferCapacity = 1)
     val receipts = mutableReceipts.asSharedFlow()
     private var epoch = 0

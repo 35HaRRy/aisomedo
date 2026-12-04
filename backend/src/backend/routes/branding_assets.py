@@ -7,7 +7,7 @@ from dojo import (
     DojoPublishing,
 )
 from dojo.branding_assets import MAX_BRANDING_BYTES
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -39,9 +39,14 @@ router = APIRouter(prefix="/api/settings/branding/assets", tags=["branding asset
 )
 async def upload_branding_image(
     request: Request,
+    name: str | None = Query(default=None),
     _client: Client = Depends(get_current_client),
     publishing: DojoPublishing = Depends(get_publishing),
 ) -> BrandingAssetOut:
+    if name is not None:
+        if any(ord(c) < 32 or ord(c) == 127 for c in name):
+            raise HTTPException(status_code=422, detail="invalid file name")
+        name = name.replace("\\", "/").rsplit("/", 1)[-1].strip()[:255] or None
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_BRANDING_BYTES:
@@ -55,6 +60,13 @@ async def upload_branding_image(
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except BrandingAssetInvalid as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if name:
+        try:
+            await run_in_threadpool(
+                BrandingAssets(publishing.media_root).save_name, asset.asset_id, name
+            )
+        except OSError:
+            pass  # The name is cosmetic; the asset is already saved, so the upload still succeeds.
     return BrandingAssetOut(
         asset=asset.reference, preview_url=f"/api/settings/branding/assets/{asset.asset_id}"
     )

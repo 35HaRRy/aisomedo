@@ -5,8 +5,8 @@ import java.util.Locale
 
 /** Hand-written client configuration; generatedCompat types live in GeneratedApi.kt. */
 object ApiConfig {
-    /** Emulator loopback to the host backend. Override per build flavor later. */
-    const val BASE_URL = "http://10.0.2.2:8000"
+    /** Per build type server address, set in app/build.gradle.kts. */
+    val BASE_URL: String = com.dojo.aisomedo.BuildConfig.SERVER_URL
 
     fun compatUrl(baseUrl: String = BASE_URL): String = "$baseUrl/api/compat"
 

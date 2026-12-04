@@ -63,7 +63,7 @@ class ConflictPreviewTest {
             } }
         }
         compose.waitUntil(5000) { calls.get() == 1 && compose.onAllNodesWithContentDescription("Hedef önizlemesi: İstanbul.jpg").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Yenile").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Yenile").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, calls.get()); release.complete(Unit) }
         compose.waitUntil(5000) { calls.get() == 2 && compose.onAllNodesWithContentDescription("Hedef önizlemesi: İstanbul.jpg").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Seçileni tut (hedefin üzerine yaz)").performScrollTo().performClick()

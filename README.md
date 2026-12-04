@@ -27,7 +27,7 @@ Install **Git, PowerShell, and Docker Desktop**; start Docker's Linux container 
    ```powershell
    git clone https://github.com/35HaRRy/aisomedo.git
    Set-Location aisomedo
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\ops\start-local.ps1 -PairingCode
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\ops\start-local.ps1 -OrganizationName "Organization Name" -PairingCode
    ```
 
 2. On first startup, the script creates private **`ops/.env.local`** with the required initial values below. No manual credentials are needed for the local demo. If the file already exists, check these assignments; the script preserves existing values and only adds a missing encryption key.
@@ -60,13 +60,13 @@ Organization **name and email are required**; phone is optional. Names are uniqu
 Run these commands in the configured backend environment (`DATABASE_URL` must point to the intended database):
 
 ```powershell
-uv run --project backend dojo-organizations create --name "Example Dojo" --email "dojo@example.com"
+uv run --project backend dojo-organizations create --name "Organization Name" --email "dojo@example.com"
 uv run --project backend dojo-organizations list
-uv run --project backend dojo-create-pairing-code create-code --organization "Example Dojo"
-uv run --project backend dojo-organizations deactivate --name "Example Dojo"
+uv run --project backend dojo-create-pairing-code create-code --organization "Organization Name"
+uv run --project backend dojo-organizations deactivate --name "Organization Name"
 ```
 
-For the local Docker installation, use the same arguments after `docker compose --env-file ops/.env.local -p aisomedo-local -f ops/docker-compose.prod.yml -f ops/docker-compose.local.yml exec backend .venv/bin/dojo-organizations` (or `.venv/bin/dojo-create-pairing-code`). The startup script selects Kaizen by default; use `-OrganizationName "Example Dojo" -PairingCode` for another existing organization.
+For the local Docker installation, use the same arguments after `docker compose --env-file ops/.env.local -p aisomedo-local -f ops/docker-compose.prod.yml -f ops/docker-compose.local.yml exec backend .venv/bin/dojo-organizations` (or `.venv/bin/dojo-create-pairing-code`). To get a pairing code for another existing organization, replace the `-OrganizationName` value in the startup command (for example `-OrganizationName "Organization Name" -PairingCode`); if omitted, it defaults to Kaizen Aikido Akademi.
 
 **Deactivation stops access and work, not just new logins.** Existing browser/device credentials, unused pairing codes, live connections, rendering, scheduling, and new publication requests are blocked. Data is retained. An Instagram request already sent cannot be recalled; an uncertain result must not be blindly retried. Reactivation and organization deletion are not provided.
 
@@ -89,6 +89,31 @@ npm run dev
 ```
 
 Open **http://localhost:3000** and pair with a fresh one-time code. The frontend forwards API requests to the backend on port 8000. Stop the frontend with **Ctrl+C**.
+
+## Reusable local commands
+
+Run these from the repository root in PowerShell. None of them deletes data or volumes.
+
+```powershell
+# Define the compose command once per terminal session
+$dc = @('compose', '--env-file', '.\ops\.env.local', '-p', 'aisomedo-local', '-f', '.\ops\docker-compose.prod.yml', '-f', '.\ops\docker-compose.local.yml')
+
+# Get a pairing code without restarting anything (backend must be running)
+docker @dc exec backend .venv/bin/dojo-create-pairing-code create-code --organization "Organization Name"
+
+# Rebuild and re-run one component after code changes: db, backend, gateway, or worker
+docker @dc up -d --build --wait backend
+
+# Restart a component without rebuilding
+docker @dc restart backend
+
+# Status, logs, and stop (containers and data are kept)
+docker @dc ps
+docker @dc logs -f --tail 100 backend
+docker @dc stop
+```
+
+The worker can publish after approval: start it only with `start-local.ps1 -StartWorker` (or `docker @dc up -d --build --wait worker`) when you intend to. During a schema upgrade, stop the worker before rebuilding the backend (see [Upgrading](#upgrading-an-existing-installation)).
 
 ## A simple publishing flow
 

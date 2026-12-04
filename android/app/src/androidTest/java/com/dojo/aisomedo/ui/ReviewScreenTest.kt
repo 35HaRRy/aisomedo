@@ -150,7 +150,7 @@ class ReviewScreenTest {
 
     @Test fun unavailableInboxIsNotAnEmptyInbox() {
         val dashboard = mutableStateOf<DashboardOut?>(null)
-        compose.setContent { DojoTheme { ApprovalInbox(dashboard.value, false, {}, { _, _ -> }) } }
+        compose.setContent { DojoTheme { ApprovalInbox(dashboard.value, false, { _, _ -> }) } }
         compose.onNodeWithText("Bilgiler henüz alınamadı. Tekrar deneyin.").assertExists()
         compose.onNodeWithText("Bekleyen işlem yok").assertDoesNotExist()
         compose.runOnIdle { dashboard.value = DashboardOut("2026-10-11T10:00:00+03:00", DashboardInstagramOut("unknown"), true, null, null,

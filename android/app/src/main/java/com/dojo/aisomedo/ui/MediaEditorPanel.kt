@@ -12,6 +12,7 @@ import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -120,20 +121,19 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
             delay(16)
         }
     }
-    CollapsiblePanel(stringResource(R.string.media_management), actions = {
-        MediaIconAction(stringResource(R.string.refresh), Icons.Default.Refresh, !busy, onClick = onRefresh)
-        MediaIconAction(stringResource(if (pendingClearFolder == null) R.string.media_clear else R.string.media_retry_clear), Icons.Default.Delete, !busy && canClear, onClick = { clearing = true })
+    CollapsiblePanel(stringResource(R.string.media_management), icon = MovieIcon, actions = {
+        IconAction(stringResource(R.string.refresh), Icons.Default.Refresh, !busy, onClick = onRefresh)
+        IconAction(stringResource(if (pendingClearFolder == null) R.string.media_clear else R.string.media_retry_clear), Icons.Default.Delete, !busy && canClear, onClick = { clearing = true })
     }) {
         editor.persistenceIssue?.let { issue ->
-            Text(stringResource(if (issue == DraftIssue.STORAGE) R.string.draft_storage_failed else R.string.draft_corrupt),
-                color = MaterialTheme.colorScheme.error,
+            InfoNote(stringResource(if (issue == DraftIssue.STORAGE) R.string.draft_storage_failed else R.string.draft_corrupt), error = true,
                 modifier = Modifier.testTag("draft-storage-warning").semantics { liveRegion = LiveRegionMode.Assertive })
-            if (issue == DraftIssue.STORAGE) OutlinedButton(onClick = onRetryPersistence, enabled = !busy && canResolve,
-                modifier = Modifier.testTag("draft-storage-retry")) { Text(stringResource(R.string.draft_storage_retry)) }
+            if (issue == DraftIssue.STORAGE) ActionRow { OutlinedButton(onClick = onRetryPersistence, enabled = !busy && canResolve,
+                modifier = Modifier.testTag("draft-storage-retry")) { IconLabel(Icons.Default.Refresh, stringResource(R.string.draft_storage_retry)) } }
         }
         if (editor.storedDraft != null && (snapshot == null || editor.storedDraft.folderName != snapshot.`package`.folderName || snapshot.`package`.status != "active")) {
-            Text(stringResource(R.string.draft_inapplicable, editor.storedDraft.folderName), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            TextButton(onClick = onDiscardReplaced, enabled = canResolve && !busy) { Text(stringResource(R.string.media_discard)) }
+            InfoNote(stringResource(R.string.draft_inapplicable, editor.storedDraft.folderName), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            ActionRow { TextButton(onClick = onDiscardReplaced, enabled = canResolve && !busy) { IconLabel(Icons.Default.Delete, stringResource(R.string.media_discard)) } }
         }
         for ((key, server) in editor.conflicts) {
             val id = key.substringAfter(':')
@@ -145,26 +145,26 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                 "${range?.get("start")}–${range?.get("end")} s"
             }
             Text(stringResource(R.string.draft_server_values, ranges?.ifEmpty { stringResource(R.string.range_whole) } ?: stringResource(R.string.media_no_active)))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { onResolveConflict(key, true) }, enabled = canResolve && !busy && "status" !in server && editor.persistenceIssue == null) { Text(stringResource(R.string.draft_use_local)) }
-                OutlinedButton(onClick = { onResolveConflict(key, false) }, enabled = canResolve && !busy && editor.persistenceIssue == null) { Text(stringResource(R.string.draft_use_server)) }
+            ActionRow {
+                OutlinedButton(onClick = { onResolveConflict(key, true) }, enabled = canResolve && !busy && "status" !in server && editor.persistenceIssue == null) { IconLabel(PhoneIcon, stringResource(R.string.draft_use_local)) }
+                OutlinedButton(onClick = { onResolveConflict(key, false) }, enabled = canResolve && !busy && editor.persistenceIssue == null) { IconLabel(UploadIcon, stringResource(R.string.draft_use_server)) }
             }
         }
-        editor.issue?.let { issue -> Text(stringResource(when (issue) {
+        editor.issue?.let { issue -> InfoNote(stringResource(when (issue) {
             EditorIssue.READ -> R.string.media_read_failed; EditorIssue.CONFLICT -> R.string.media_changed
             EditorIssue.INVALID -> R.string.media_invalid; EditorIssue.LIMIT -> R.string.media_limit_failed
             EditorIssue.UNCERTAIN -> R.string.media_uncertain
-        }), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
+        }), error = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive }) }
         if (snapshot == null) Text(stringResource(if (busy) R.string.loading else R.string.media_no_active))
         else {
             val total = editor.proposedTotal
-            Text(stringResource(R.string.media_drag_help), style = MaterialTheme.typography.bodySmall)
+            InfoNote(stringResource(R.string.media_drag_help))
             ordered.forEachIndexed { index, media -> key(media.mediaId) {
                 val id = media.mediaId
                 var handle by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 val before = target == DropTarget(id, false)
                 val after = target == DropTarget(id, true)
-                Column(Modifier.fillMaxWidth().then(if (opened == id) Modifier else Modifier.height(480.dp)).testTag("media-row-$id")
+                Column(Modifier.fillMaxWidth().testTag("media-row-$id")
                     .onGloballyPositioned { coordinates ->
                         bounds[id] = Rect(coordinates.localToRoot(Offset.Zero), coordinates.localToRoot(Offset(coordinates.size.width.toFloat(), coordinates.size.height.toFloat())))
                     }.background(if (dragged == id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface),
@@ -204,9 +204,12 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                             Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.media_move_down, media.filename))
                         }
                     }
-                    Text(stringResource(R.string.media_clip_duration, media.effectiveDuration?.let(::seconds) ?: stringResource(R.string.media_unknown_duration)) +
-                        if (editor.isDirty(id)) " · ${stringResource(R.string.media_card_draft)}" else "", style = MaterialTheme.typography.bodySmall)
-                    if (!previewEnabled) Text(stringResource(R.string.offline_media), style = MaterialTheme.typography.bodySmall)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(ClockIcon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(16.dp))
+                        Text(stringResource(R.string.media_clip_duration, media.effectiveDuration?.let(::seconds) ?: stringResource(R.string.media_unknown_duration)) +
+                            if (editor.isDirty(id)) " · ${stringResource(R.string.media_card_draft)}" else "", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (!previewEnabled) InfoNote(stringResource(R.string.offline_media))
                     else if (opened != id) {
                         Box(Modifier.fillMaxWidth().height(112.dp).testTag("media-preview-$id")
                             .clickable { previewed = id }.semantics { contentDescription = media.filename }, contentAlignment = Alignment.Center) {
@@ -215,11 +218,20 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                             else key(thumbnail) { RemoteMediaPreview(thumbnail, false, media.filename, onPreview) }
                         }
                     }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (media.isVideo) MediaIconAction(stringResource(R.string.media_edit_trim), if (opened == id) Icons.Default.Close else Icons.Default.Edit, !busy, Modifier.testTag("media-edit-$id")) { opened = if (opened == id) null else id }
-                        MediaIconAction(stringResource(R.string.media_save), Icons.Default.Check, !blocked && editor.canSave(id), Modifier.testTag("media-save-$id")) { onSave(id) }
-                        MediaIconAction(stringResource(R.string.media_discard), Icons.Default.Refresh, canResolve && !busy && editor.isDirty(id) && !(editor.readRequired && editor.issue in setOf(EditorIssue.READ, EditorIssue.UNCERTAIN)), Modifier.testTag("media-discard-$id")) { onDiscard(id) }
-                        MediaIconAction(stringResource(R.string.media_remove), Icons.Default.Delete, !blocked, Modifier.testTag("media-remove-$id")) { if (editor.isDirty(id)) removing = id else onRemove(id, false) }
+                    val rowActions = @Composable {
+                        IconAction(stringResource(R.string.media_save), Icons.Default.Check, !blocked && editor.canSave(id), Modifier.testTag("media-save-$id")) { onSave(id) }
+                        IconAction(stringResource(R.string.media_discard), Icons.Default.Refresh, canResolve && !busy && editor.isDirty(id) && !(editor.readRequired && editor.issue in setOf(EditorIssue.READ, EditorIssue.UNCERTAIN)), Modifier.testTag("media-discard-$id")) { onDiscard(id) }
+                        IconAction(stringResource(R.string.media_remove), Icons.Default.Delete, !blocked, Modifier.testTag("media-remove-$id")) { if (editor.isDirty(id)) removing = id else onRemove(id, false) }
+                    }
+                    if (media.isVideo) ActionRow {
+                        IconAction(stringResource(R.string.media_edit_trim), if (opened == id) Icons.Default.Close else Icons.Default.Edit, !busy, Modifier.testTag("media-edit-$id")) { opened = if (opened == id) null else id }
+                        rowActions()
+                    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(editor.inputs[id]?.firstOrNull()?.end.orEmpty(), { onPhotoDuration(id, it) },
+                            label = { Text(stringResource(R.string.media_photo_duration)) }, singleLine = true, enabled = !blocked,
+                            leadingIcon = { Icon(ClockIcon, contentDescription = null) },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.weight(1f).testTag("photo-duration-$id"))
+                        rowActions()
                     }
                     if (opened == id) {
                         if (previewEnabled && media.originalUrl != null) key(media.originalUrl) {
@@ -237,7 +249,7 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                             if (preview.status == "ready" && preview.url != null && previewEnabled) key(preview.generation) {
                                 RemoteMediaPreview(preview.url, true, stringResource(R.string.media_section_preview), onPreview)
                             }
-                            if (preview.status == "failed") MediaIconAction(stringResource(R.string.retry), Icons.Default.Refresh, !blocked) { onRetryPreview(id) }
+                            if (preview.status == "failed") IconAction(stringResource(R.string.retry), Icons.Default.Refresh, !blocked) { onRetryPreview(id) }
                         }
                         val rows = editor.inputs[id].orEmpty()
                         val ranges = parseRanges(rows, media.sourceDuration)
@@ -246,10 +258,7 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                         }
                         VideoRangeFields(media, rows, blocked) { onEditRanges(id, it) }
                     }
-                    if (!media.isVideo) OutlinedTextField(editor.inputs[id]?.firstOrNull()?.end.orEmpty(), { onPhotoDuration(id, it) },
-                        label = { Text(stringResource(R.string.media_photo_duration)) }, singleLine = true, enabled = !blocked,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.testTag("photo-duration-$id"))
-                    if (editor.isDirty(id) && !editor.canSave(id)) Text(stringResource(if (editor.readRequired) R.string.media_changed else R.string.media_invalid),
+                    if (editor.isDirty(id) && !editor.canSave(id)) InfoNote(stringResource(if (editor.readRequired) R.string.media_changed else R.string.media_invalid), error = true,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                     if (after) HorizontalDivider(thickness = 3.dp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("media-insertion-$id-after"))
                 }
@@ -258,28 +267,30 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
             if (ordered.isEmpty()) Text(stringResource(R.string.media_empty))
             if (removed.isNotEmpty()) {
                 SectionHeading(R.string.media_removed)
-                Text(stringResource(R.string.media_removed_help), style = MaterialTheme.typography.bodySmall)
+                InfoNote(stringResource(R.string.media_removed_help))
                 removed.forEach { media ->
-                    Text(media.filename, style = MaterialTheme.typography.titleMedium)
-                    OutlinedButton(onClick = { onRestore(media.mediaId) }, enabled = !blocked, modifier = Modifier.testTag("media-restore-${media.mediaId}")) { Text(stringResource(R.string.media_restore)) }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(media.filename, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = { onRestore(media.mediaId) }, enabled = !blocked, modifier = Modifier.testTag("media-restore-${media.mediaId}")) { IconLabel(Icons.Default.Refresh, stringResource(R.string.media_restore)) }
+                    }
                 }
             }
             Text(stringResource(R.string.media_total, total?.let(::seconds) ?: stringResource(R.string.media_unknown_duration), seconds(snapshot.montage.maxDurationSeconds)),
                 modifier = Modifier.testTag("media-duration").semantics { liveRegion = LiveRegionMode.Polite })
-            if (total == null) Text(stringResource(R.string.media_duration_help), color = MaterialTheme.colorScheme.error)
-            if (total != null && total > snapshot.montage.maxDurationSeconds) Text(stringResource(R.string.media_limit_help, seconds(total - snapshot.montage.maxDurationSeconds)), color = MaterialTheme.colorScheme.error)
-            if (snapshot.renderStale) Text(stringResource(R.string.media_render_stale), style = MaterialTheme.typography.bodySmall)
-            Text(stringResource(if (editor.dirty) R.string.media_unsaved else R.string.media_saved), style = MaterialTheme.typography.bodySmall)
+            if (total == null) InfoNote(stringResource(R.string.media_duration_help), error = true)
+            if (total != null && total > snapshot.montage.maxDurationSeconds) InfoNote(stringResource(R.string.media_limit_help, seconds(total - snapshot.montage.maxDurationSeconds)), error = true)
+            if (snapshot.renderStale) InfoNote(stringResource(R.string.media_render_stale))
+            InfoNote(stringResource(if (editor.dirty) R.string.media_unsaved else R.string.media_saved))
         }
     }
     removing?.let { id -> AlertDialog(onDismissRequest = { removing = null },
         title = { Text(stringResource(R.string.media_remove)) }, text = { Text(stringResource(R.string.media_remove_draft)) },
-        confirmButton = { TextButton(onClick = { removing = null; onRemove(id, true) }) { Text(stringResource(R.string.media_remove)) } },
-        dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.cancel)) } }) }
+        confirmButton = { TextButton(onClick = { removing = null; onRemove(id, true) }) { IconLabel(Icons.Default.Delete, stringResource(R.string.media_remove)) } },
+        dismissButton = { TextButton(onClick = { removing = null }) { IconLabel(Icons.Default.Close, stringResource(R.string.cancel)) } }) }
     if (clearing) AlertDialog(onDismissRequest = { clearing = false }, title = { Text(stringResource(R.string.media_clear)) },
         text = { Text("${pendingClearFolder ?: snapshot?.`package`?.folderName.orEmpty()}\n${stringResource(R.string.media_clear_warning)}") },
-        confirmButton = { TextButton(onClick = { clearing = false; onClear(true) }) { Text(stringResource(R.string.media_clear)) } },
-        dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(R.string.cancel)) } })
+        confirmButton = { TextButton(onClick = { clearing = false; onClear(true) }) { IconLabel(Icons.Default.Delete, stringResource(R.string.media_clear)) } },
+        dismissButton = { TextButton(onClick = { clearing = false }) { IconLabel(Icons.Default.Close, stringResource(R.string.cancel)) } })
     if (previewEnabled) previewed?.let { id -> byId[id]?.let { media -> key(media.mediaId, snapshot?.contentRevision) {
         MediaFullscreenDialog(media, { previewed = null }, onPreview)
     } } }
@@ -292,11 +303,11 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
     val retained = if (rows.isEmpty()) duration else parseRanges(rows, duration)?.sumOf { it.end - it.start }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(if (rows.isEmpty()) R.string.range_whole else R.string.range_selected))
-        Text(stringResource(R.string.range_source, seconds(duration)), style = MaterialTheme.typography.bodySmall)
+        InfoNote(stringResource(R.string.range_source, seconds(duration)))
         rows.forEachIndexed { index, row ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.range_number, index + 1), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
-                MediaIconAction(stringResource(R.string.range_remove, index + 1), Icons.Default.Delete, !blocked) { onChange(rows.filterIndexed { i, _ -> i != index }) }
+                IconAction(stringResource(R.string.range_remove, index + 1), Icons.Default.Delete, !blocked) { onChange(rows.filterIndexed { i, _ -> i != index }) }
             }
             OutlinedTextField(row.start, { value -> onChange(rows.mapIndexed { i, r -> if (i == index) r.copy(start = value) else r }) },
                 label = { Text(stringResource(R.string.range_start)) }, enabled = !blocked, isError = invalid, singleLine = true,
@@ -305,22 +316,13 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
                 label = { Text(stringResource(R.string.range_end)) }, enabled = !blocked, isError = invalid, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth().testTag("range-end-${media.mediaId}-$index"))
         }
-        if (invalid) Text(stringResource(R.string.media_invalid), color = MaterialTheme.colorScheme.error,
+        if (invalid) InfoNote(stringResource(R.string.media_invalid), error = true,
             modifier = Modifier.testTag("range-error-${media.mediaId}").semantics { liveRegion = LiveRegionMode.Polite })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.range_retained, retained?.let(::seconds) ?: "—"), style = MaterialTheme.typography.bodySmall)
-            MediaIconAction(stringResource(R.string.range_add), Icons.Default.Add, !blocked, Modifier.testTag("range-add-${media.mediaId}")) { onChange(rows + RangeInput("", "")) }
+            IconAction(stringResource(R.string.range_add), Icons.Default.Add, !blocked, Modifier.testTag("range-add-${media.mediaId}")) { onChange(rows + RangeInput("", "")) }
         }
-        TextButton(onClick = { onChange(emptyList()) }, enabled = !blocked && rows.isNotEmpty()) { Text(stringResource(R.string.range_reset)) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable private fun MediaIconAction(label: String, image: ImageVector, enabled: Boolean,
-    modifier: Modifier = Modifier, onClick: () -> Unit) {
-    TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(label) } }, state = rememberTooltipState()) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = modifier) { Icon(image, label) }
+        ActionRow { TextButton(onClick = { onChange(emptyList()) }, enabled = !blocked && rows.isNotEmpty()) { IconLabel(Icons.Default.Refresh, stringResource(R.string.range_reset)) } }
     }
 }
 
@@ -374,11 +376,11 @@ private fun seconds(value: Double) = String.format(Locale.ROOT, "%.2f", value)
         NativeVideo(file, label, { loading = false }, { file.delete(); failed = true; loading = false; video = null }, onDuration,
             modifier = mediaModifier ?: Modifier.fillMaxWidth().height(240.dp))
     } }
-    if (loading && !failed) Text(stringResource(R.string.media_preview_loading),
+    if (loading && !failed) InfoNote(stringResource(R.string.media_preview_loading),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     if (failed) {
-        Text(stringResource(R.string.media_preview_failed), color = MaterialTheme.colorScheme.error,
+        InfoNote(stringResource(R.string.media_preview_failed), error = true,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
+        ActionRow { TextButton(onClick = { attempt++ }) { IconLabel(Icons.Default.Refresh, stringResource(R.string.retry)) } }
     }
 }

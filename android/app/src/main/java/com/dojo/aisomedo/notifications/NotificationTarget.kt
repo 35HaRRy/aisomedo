@@ -35,6 +35,9 @@ enum class PushAvailability { UNCONFIGURED, SERVICES_UNAVAILABLE, PERMISSION_DEN
 data class PushFailure(val origin: String, val bindingId: String, val status: Int, val updateUrl: String? = null)
 data class PushReceipt(val origin: String, val bindingId: String)
 
+/** On once the system lets the app notify, whether or not server registration has finished; holds for the base and the derived state alike. */
+val PushAvailability.notificationsOn get() = this == PushAvailability.AVAILABLE || this == PushAvailability.REGISTERING || this == PushAvailability.REGISTRATION_FAILED
+
 internal fun registrationAvailability(base: PushAvailability, ready: Boolean, failure: PushFailure?): PushAvailability = when {
     base != PushAvailability.AVAILABLE -> base
     failure != null -> PushAvailability.REGISTRATION_FAILED

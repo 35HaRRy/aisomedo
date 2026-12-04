@@ -371,6 +371,29 @@
             ],
             "title": "Logo Asset"
           },
+          "logo_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Name"
+          },
+          "logo_updated_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Logo Updated At"
+          },
           "outro_asset": {
             "anyOf": [
               {
@@ -3585,6 +3608,27 @@
         ]
       }
     },
+    "/api/meta/instagram": {
+      "delete": {
+        "operationId": "disconnect_instagram_api_meta_instagram_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatusOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Disconnect Instagram",
+        "tags": [
+          "meta"
+        ]
+      }
+    },
     "/api/meta/instagram/token": {
       "post": {
         "operationId": "connect_instagram_token_api_meta_instagram_token_post",
@@ -6133,6 +6177,24 @@
     "/api/settings/branding/assets": {
       "post": {
         "operationId": "upload_branding_image_api_settings_branding_assets_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Name"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/octet-stream": {
@@ -6154,6 +6216,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "summary": "Upload Branding Image",

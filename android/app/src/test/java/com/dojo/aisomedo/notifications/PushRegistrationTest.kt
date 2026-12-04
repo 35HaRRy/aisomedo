@@ -14,6 +14,17 @@ import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.KeyGenerator
 
 class PushRegistrationTest {
+    // The settings toggle reads the derived state, the result toast the base state; they must never disagree.
+    @Test fun notificationsOnAgreesForBaseAndDerivedAvailability() {
+        val failure = PushFailure("https://example.test", "binding", 500)
+        PushAvailability.entries.forEach { base -> listOf(true, false).forEach { ready -> listOf(null, failure).forEach { failed ->
+            assertEquals("$base ready=$ready failure=$failed", base.notificationsOn, registrationAvailability(base, ready, failed).notificationsOn)
+        } } }
+        assertTrue(PushAvailability.AVAILABLE.notificationsOn)
+        assertFalse(PushAvailability.PERMISSION_DENIED.notificationsOn)
+        assertFalse(PushAvailability.UNCONFIGURED.notificationsOn)
+        assertFalse(PushAvailability.SERVICES_UNAVAILABLE.notificationsOn)
+    }
     @Test fun disconnectedOrUnsupportedAccessCannotRegisterOrRemoveToken() = runBlocking {
         Fixture().use { f ->
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

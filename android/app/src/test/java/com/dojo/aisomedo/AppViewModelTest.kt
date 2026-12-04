@@ -591,6 +591,45 @@ class AppViewModelTest {
         }
     }
 
+    /** The document picker stops the activity; its result arrives while the live stream reconnects. */
+    @Test fun brandingSelectionSurvivesPickerReturn() = runTest(main.scheduler) {
+        Fixture(paired = true).use { f ->
+            f.readySetup()
+            f.await { it.phase == Phase.READY && !it.busy }
+            f.model.navigate(Destination.SETTINGS)
+            f.await { it.canConfigure("logo") }
+            f.bodies["/api/settings/branding/assets"] = """{"asset":"branding/assets/image.png","preview_url":"/api/settings/branding/assets/image.png"}"""
+            f.bodies["/api/settings/branding"] = """{"caption_template":"Eski","intro_asset":null,"intro_duration":3,"logo_asset":"branding/assets/image.png","outro_asset":null,"outro_duration":3}"""
+            f.model.setForeground(false)
+            main.scheduler.runCurrent()
+            f.model.setForeground(true)
+            f.model.refresh()
+            f.model.uploadAsset("logo_asset", byteArrayOf(1, 2, 3))
+            f.await { !it.busy && it.livePhase == com.dojo.aisomedo.live.LivePhase.LIVE && it.branding?.logoAsset == "branding/assets/image.png" }
+            assertEquals(1, f.seen.count { it == "POST /api/settings/branding/assets" })
+        }
+    }
+
+    @Test fun queuedBrandingSelectionDropsWhenNetworkLost() = runTest(main.scheduler) {
+        Fixture(paired = true).use { f ->
+            f.readySetup()
+            f.await { it.phase == Phase.READY && !it.busy }
+            f.model.navigate(Destination.SETTINGS)
+            f.await { it.canConfigure("logo") }
+            // Queued behind a slow refresh, then the network drops before the refresh ends.
+            f.delayPath = "/api/compat"
+            f.model.refresh()
+            assertTrue(f.model.state.value.busy)
+            f.model.uploadAsset("logo_asset", byteArrayOf(1, 2, 3))
+            f.network.value = com.dojo.aisomedo.offline.NetworkStatus(false, 1)
+            f.await { !it.networkConnected }
+            f.delayPath = null
+            f.network.value = com.dojo.aisomedo.offline.NetworkStatus(true, 2)
+            f.await { !it.busy && it.networkConnected && it.livePhase == com.dojo.aisomedo.live.LivePhase.LIVE && it.canConfigure("logo") }
+            assertTrue(f.seen.none { it == "POST /api/settings/branding/assets" })
+        }
+    }
+
     @Test fun queuedBrandingSelectionCannotCrossSessionChange() = runTest(main.scheduler) {
         Fixture(paired = true).use { f ->
             f.await { it.phase == Phase.READY && !it.busy }
@@ -1738,6 +1777,21 @@ class AppViewModelTest {
             assertNull(f.model.state.value.step)
         }
     }
+    @Test fun disconnectInstagramClearsFinishedOAuthResult() = runTest(main.scheduler) {
+        Fixture(paired = true).use { f ->
+            f.bodies["/api/meta/oauth/start"] = """{"attempt_id":"attempt-1","auth_url":"https://www.facebook.com/oauth?state=synthetic"}"""
+            f.bodies["/api/meta/oauth/attempts/attempt-1"] = """{"id":"attempt-1","status":"completed","candidates":[{"ig_user_id":"two","ig_username":"dojo2"}]}"""
+            f.bodies["/api/meta/oauth/attempts/attempt-1/select"] = """{"health":"healthy","ig_username":"dojo2"}"""
+            f.bodies["/api/meta/instagram"] = """{"health":"not_connected"}"""
+            f.await { it.phase == Phase.READY && !it.busy }
+            f.model.startOAuth {}; f.await { !it.busy }
+            f.model.refresh(); f.await { !it.busy && it.attempt?.status == "completed" }
+            f.model.selectAccount("two"); f.await { !it.busy && it.attempt?.status == "selected" }
+            f.model.disconnectInstagram(); f.await { !it.busy }
+            assertEquals(1, f.seen.count { it == "DELETE /api/meta/instagram" })
+            assertNull(f.model.state.value.attempt)
+        }
+    }
     @Test fun oauthUsesExternalHttpsWithoutCredentialAndRequiresExplicitCandidate() = runTest(main.scheduler) {
         Fixture(paired = true).use { f ->
             f.bodies["/api/meta/oauth/start"] = """{"attempt_id":"attempt-1","auth_url":"https://www.facebook.com/oauth?state=synthetic"}"""
@@ -1757,6 +1811,20 @@ class AppViewModelTest {
             val after = (0 until f.server.requestCount - before.size).map { f.server.takeRequest() }
             assertEquals("""{"ig_user_id":"two"}""", after.single { it.path?.endsWith("/select") == true }.body.readUtf8())
             assertNull(f.model.saved.get<String>("oauth_attempt"))
+        }
+    }
+    @Test fun disconnectInstagramClearsConnection() = runTest(main.scheduler) {
+        Fixture(paired = true).use { f ->
+            f.bodies["/api/meta/status"] = """{"health":"healthy","ig_username":"dojo"}"""
+            f.await { it.phase == Phase.READY && !it.busy }
+            f.model.navigate(Destination.SETTINGS)
+            f.await { it.canConfigure("instagram") && it.instagram?.igUsername == "dojo" }
+            f.bodies["/api/meta/instagram"] = """{"health":"not_connected"}"""
+            f.bodies["/api/meta/status"] = """{"health":"not_connected"}"""
+            f.model.disconnectInstagram(); f.await { !it.busy }
+            assertEquals(1, f.seen.count { it == "DELETE /api/meta/instagram" })
+            assertEquals("not_connected", f.model.state.value.instagram?.health)
+            assertNull(f.model.state.value.instagram?.igUsername)
         }
     }
     @Test fun rejectedTokenPreservesPriorConnectionAndNoRawSecret() = runTest(main.scheduler) {

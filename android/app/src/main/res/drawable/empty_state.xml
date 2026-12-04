@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "No records" illustration: media cards rising out of an open, empty package. Reused by every empty list. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp" android:height="300dp" android:viewportWidth="360" android:viewportHeight="300">
+    <path android:fillColor="@color/empty_bg" android:pathData="M0,70C60,30 120,52 185,40C255,27 305,8 360,36L360,300L0,300Z" />
+    <path android:fillColor="@color/empty_line"
+        android:pathData="M27,110a3,3 0,1 1,6 0a3,3 0,1 1,-6 0zM42,128a2,2 0,1 1,4 0a2,2 0,1 1,-4 0zM319,96a3,3 0,1 1,6 0a3,3 0,1 1,-6 0zM334,120a2,2 0,1 1,4 0a2,2 0,1 1,-4 0zM22,200a2,2 0,1 1,4 0a2,2 0,1 1,-4 0z" />
+    <path android:fillColor="@color/empty_accent" android:pathData="M58,46h4v8h8v4h-8v8h-4v-8h-8v-4h8z" />
+    <path android:fillColor="@color/empty_primary_soft" android:pathData="M304,190h3v6h6v3h-6v6h-3v-6h-6v-3h6z" />
+    <path android:strokeColor="@color/empty_primary_soft" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M308,58a7,7 0,1 1,14 0a7,7 0,1 1,-14 0z" />
+
+    <group android:pivotX="125" android:pivotY="140" android:rotation="-10">
+        <path android:fillColor="@color/empty_card" android:strokeColor="@color/empty_line" android:strokeWidth="2"
+            android:pathData="M82,72h86a10,10 0,0 1,10 10v104a10,10 0,0 1,-10 10h-86a10,10 0,0 1,-10 -10v-104a10,10 0,0 1,10 -10z" />
+        <path android:fillColor="@color/empty_bg" android:pathData="M84,84h82v62h-82z" />
+        <path android:fillColor="@color/empty_primary_soft" android:pathData="M84,146L108,118L124,136L136,124L166,146Z" />
+        <path android:fillColor="@color/empty_primary_soft" android:pathData="M143,100a7,7 0,1 1,14 0a7,7 0,1 1,-14 0z" />
+        <path android:fillColor="@color/empty_muted" android:pathData="M88,158h52a4,4 0,0 1,0 8h-52a4,4 0,0 1,0 -8zM88,174h32a4,4 0,0 1,0 8h-32a4,4 0,0 1,0 -8z" />
+    </group>
+
+    <group android:pivotX="235" android:pivotY="128" android:rotation="8">
+        <path android:fillColor="@color/empty_card" android:strokeColor="@color/empty_line" android:strokeWidth="2"
+            android:pathData="M202,64h66a10,10 0,0 1,10 10v108a10,10 0,0 1,-10 10h-66a10,10 0,0 1,-10 -10v-108a10,10 0,0 1,10 -10z" />
+        <path android:fillColor="@color/empty_bg" android:pathData="M204,76h62v72h-62z" />
+        <path android:fillColor="@color/empty_primary" android:pathData="M217,112a18,18 0,1 1,36 0a18,18 0,1 1,-36 0z" />
+        <path android:fillColor="@color/empty_card" android:pathData="M230,103L245,112L230,121Z" />
+        <path android:fillColor="@color/empty_muted" android:pathData="M208,160h44a4,4 0,0 1,0 8h-44a4,4 0,0 1,0 -8zM208,176h26a4,4 0,0 1,0 8h-26a4,4 0,0 1,0 -8z" />
+    </group>
+
+    <path android:fillColor="@color/empty_line" android:pathData="M90,284a90,6 0,1 0,180 0a90,6 0,1 0,-180 0z" />
+    <path android:fillColor="@color/empty_primary_soft" android:pathData="M106,206L78,184L130,178L152,206ZM254,206L282,184L230,178L208,206Z" />
+    <path android:fillColor="@color/empty_primary" android:pathData="M106,206h148v62a10,10 0,0 1,-10 10h-128a10,10 0,0 1,-10 -10z" />
+    <path android:fillColor="@color/empty_card" android:pathData="M160,232h40a4,4 0,0 1,0 8h-40a4,4 0,0 1,0 -8z" />
+</vector>

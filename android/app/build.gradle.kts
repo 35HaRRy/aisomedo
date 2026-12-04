@@ -33,9 +33,14 @@ android {
             keyPassword = signingInputs.getValue("ANDROID_KEY_PASSWORD").orNull
         }
     }
+    // Server the app connects to; there is no in-app server screen, change it here.
     buildTypes {
+        getByName("debug") {
+            buildConfigField("String", "SERVER_URL", "\"http://192.168.1.164:9081\"")
+        }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
+            buildConfigField("String", "SERVER_URL", "\"https://aisomedo.hayrihabip.com\"")
         }
     }
 

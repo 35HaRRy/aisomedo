@@ -1,6 +1,7 @@
 package com.dojo.aisomedo
 
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Build
@@ -30,11 +31,30 @@ class MainActivity : ComponentActivity() {
     private lateinit var uploads: UploadRuntime
     private lateinit var push: PushRuntime
     private var packageRequested = false
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { if (::push.isInitialized) push.refresh() }
+    /** Where the notification toggle sent the user; its result is toasted once, on that hand-off's return only
+     *  (onStart can also fire around the permission dialog, before the user has answered). */
+    private enum class PushHandoff { PERMISSION, SETTINGS }
+    private var pushHandoff: PushHandoff? = null
+    private var rationaleBeforePrompt = false
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (::push.isInitialized) push.refresh()
+        // Denied with no rationale before or after: the system showed no prompt (permanent denial) or it was dismissed,
+        // so only system settings can turn notifications on. An explicit second "Don't allow" (rationale before) just toasts.
+        if (!granted && pushHandoff == PushHandoff.PERMISSION && !rationaleBeforePrompt &&
+            !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)) {
+            pushHandoff = PushHandoff.SETTINGS; openNotificationSettings()
+        } else showPushResult(PushHandoff.PERMISSION)
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         uploads = UploadRuntime.get(this)
         push = PushRuntime.get(this)
+        // The server is fixed per build. An unpaired address left by another build has no way out
+        // (there is no server screen), so forget it and start at the intro. Paired sessions are kept.
+        uploads.sessionStore.let { store -> store.origin?.let { stored ->
+            val configured = runCatching { com.dojo.aisomedo.api.ApiConfig.normalizeOrigin(com.dojo.aisomedo.api.ApiConfig.BASE_URL, BuildConfig.DEBUG) }.getOrNull()
+            if (stored != configured && runCatching { store.readSession(stored) }.getOrNull() == null) runCatching { store.setOrigin("") }
+        } }
         model = ViewModelProvider(this, viewModelFactory {
             initializer {
                 AppViewModel(uploads.sessionStore,
@@ -84,10 +104,7 @@ class MainActivity : ComponentActivity() {
                 }
             }
         } }
-        setContent { DojoApp(model, uploads, push, {
-            if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            else openNotificationSettings()
-        }, ::openNotificationSettings, ::openUrl) }
+        setContent { DojoApp(model, uploads, push, ::toggleNotifications, ::openNotificationSettings, ::openUrl) }
     }
     override fun onStart() {
         super.onStart()
@@ -96,6 +113,7 @@ class MainActivity : ComponentActivity() {
             model.refresh()
             lifecycleScope.launch { uploads.refresh() }
             push.refresh()
+            showPushResult(PushHandoff.SETTINGS)
         }
     }
     override fun onStop() {
@@ -122,6 +140,20 @@ class MainActivity : ComponentActivity() {
     }
     private fun openNotificationSettings() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    }
+    /** Ask for the permission while it is missing; otherwise (already granted, or turning off) only system settings can change it. */
+    private fun toggleNotifications() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            pushHandoff = PushHandoff.PERMISSION
+            rationaleBeforePrompt = shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else { pushHandoff = PushHandoff.SETTINGS; openNotificationSettings() }
+    }
+    private fun showPushResult(after: PushHandoff) {
+        if (pushHandoff != after) return
+        pushHandoff = null
+        // Callers refresh push first, so this matches what the toggle will show.
+        Toast.makeText(this, if (push.notificationsOn) R.string.push_result_on else R.string.push_result_off, Toast.LENGTH_SHORT).show()
     }
     private fun openUrl(url: String) {
         val safe = safeExternalUrl(url) ?: return

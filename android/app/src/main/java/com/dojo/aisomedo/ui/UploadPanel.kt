@@ -6,9 +6,16 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -39,7 +46,6 @@ fun uploadIssueLabel(issue: UploadIssue): Int = when (issue) {
     UploadIssue.SERVER -> R.string.upload_server_error; UploadIssue.INVALID_RESPONSE -> R.string.upload_invalid_response
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable fun UploadPanel(
     rows: List<UploadRecord>, issue: UploadIssue?, onSelect: (List<Uri>) -> Unit,
     onPause: (String) -> Unit, onResume: (String, Uri?) -> Unit, onRetry: (String, Uri?) -> Unit, onDismiss: (String) -> Unit,
@@ -90,24 +96,30 @@ fun uploadIssueLabel(issue: UploadIssue): Int = when (issue) {
             else pickerIssue = UploadIssue.PACKAGE_CHANGED
         }
     }
-    CollapsiblePanel(stringResource(R.string.upload_title), Modifier.widthIn(max = 640.dp), initiallyExpanded = defaultExpanded) {
-        Button(enabled = canMutate && resolvingId == null && selectionEnabled && pendingUris.isEmpty() && !permissionPending, onClick = {
-            pickerPackageId = selectionPackageId
-            pickerContext = selectionContext
-            try { picker.launch(arrayOf("image/*", "video/*")); pickerIssue = null }
-            catch (_: Exception) { pickerIssue = UploadIssue.FILE_ACCESS }
-        }) { Text(stringResource(R.string.upload_select)) }
-        Text(stringResource(R.string.upload_help), style = MaterialTheme.typography.bodyMedium)
-        if (pendingUris.isNotEmpty()) Text(stringResource(R.string.upload_selection_waiting),
+    val pick = {
+        pickerPackageId = selectionPackageId
+        pickerContext = selectionContext
+        try { picker.launch(arrayOf("image/*", "video/*")); pickerIssue = null }
+        catch (_: Exception) { pickerIssue = UploadIssue.FILE_ACCESS }
+    }
+    // Finalized uploads live in the montage list; keeping them here would show each file twice.
+    val visible = rows.filter { it.phase != UploadPhase.FINALIZED }
+    CollapsiblePanel(stringResource(R.string.upload_title), Modifier.widthIn(max = 640.dp), icon = UploadIcon, initiallyExpanded = defaultExpanded, actions = {
+        IconAction(stringResource(R.string.upload_select), AddPhotoIcon,
+            canMutate && resolvingId == null && selectionEnabled && pendingUris.isEmpty() && !permissionPending, tint = MaterialTheme.colorScheme.primary, onClick = pick)
+        InfoAction(stringResource(R.string.upload_help))
+    }) {
+        if (pendingUris.isNotEmpty()) InfoNote(stringResource(R.string.upload_selection_waiting),
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-        (pickerIssue ?: issue)?.let { error ->
-            Text(stringResource(uploadIssueLabel(error)), color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
-            if (error == UploadIssue.NOTIFICATIONS) TextButton(onClick = {
+        // A row already shows its own issue; repeating it at panel level printed the same warning twice.
+        (pickerIssue ?: issue)?.takeIf { panelIssue -> pickerIssue != null || visible.none { it.issue == panelIssue } }?.let { error ->
+            InfoNote(stringResource(uploadIssueLabel(error)), error = true, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+            if (error == UploadIssue.NOTIFICATIONS) ActionRow { TextButton(onClick = {
                 try { context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)) }
                 catch (_: Exception) { pickerIssue = UploadIssue.NOTIFICATIONS }
-            }) { Text(stringResource(R.string.upload_notification_settings)) }
+            }) { IconLabel(Icons.Default.Settings, stringResource(R.string.upload_notification_settings)) } }
         }
-        rows.forEach { row -> key(row.id, row.bindingId) {
+        visible.forEach { row -> key(row.id, row.bindingId) {
             val runningSince = runningSinceMillis[row.id]?.takeIf { row.intent == UploadIntent.ACTIVE &&
                 row.phase in setOf(UploadPhase.WAITING, UploadPhase.PREPARING, UploadPhase.UPLOADING, UploadPhase.RETRYABLE) }
             UploadDelayWarning(row.filename, runningSince) { onPause(row.id) }
@@ -116,7 +128,11 @@ fun uploadIssueLabel(issue: UploadIssue): Int = when (issue) {
                 Text(row.filename, style = MaterialTheme.typography.titleMedium)
                 MediaThumbnail(Uri.parse(row.uri), row.contentType, stringResource(R.string.image_preview, row.filename),
                     modifier = Modifier.testTag("upload-preview-${row.id}"))
-                Text(stringResource(phaseLabel(row.phase)), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                // With an issue only the red text stays; the phase label and diagnostic repeated it.
+                row.issue?.let { InfoNote(stringResource(uploadIssueLabel(it)), error = true) } ?: run {
+                    InfoNote(stringResource(phaseLabel(row.phase)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    row.diagnostic?.let { InfoNote(it) }
+                }
                 val size = row.size ?: 0
                 val received = row.status?.receivedBytes ?: 0
                 val ratio = if (size > 0) (received.toDouble() / size).toFloat().coerceIn(0f, 1f) else 0f
@@ -124,30 +140,30 @@ fun uploadIssueLabel(issue: UploadIssue): Int = when (issue) {
                 if (row.phase == UploadPhase.PREPARING || size == 0L) LinearProgressIndicator(modifier = progress)
                 else {
                     LinearProgressIndicator(progress = { ratio }, modifier = progress)
-                    Text(stringResource(R.string.upload_bytes, received, size, (ratio * 100).toInt()), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.upload_bytes, Formatter.formatShortFileSize(context, received), Formatter.formatShortFileSize(context, size),
+                        (ratio * 100).toInt()), style = MaterialTheme.typography.bodySmall)
                 }
-                row.issue?.let { Text(stringResource(uploadIssueLabel(it)), color = MaterialTheme.colorScheme.error) }
-                row.diagnostic?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (row.phase == UploadPhase.CONFLICT) key(row.bindingId, row.status?.conflicts) {
-                    ConflictControls(row, resolvingId != null, onResolve, onRefresh, onPreview, canMutate = canMutate)
+                    ConflictControls(row, resolvingId != null, onResolve, onRefresh, onPreview, canMutate = canMutate,
+                        onDismiss = { onDismiss(row.id) }, dismissEnabled = canMutate && resolvingId == null)
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ActionRow {
                     when (row.phase) {
-                        UploadPhase.PREPARING, UploadPhase.WAITING, UploadPhase.UPLOADING -> OutlinedButton(onClick = { onPause(row.id) }) { Text(stringResource(R.string.upload_pause)) }
-                        UploadPhase.PAUSED -> OutlinedButton(onClick = { onResume(row.id, null) }) { Text(stringResource(R.string.upload_resume)) }
+                        UploadPhase.PREPARING, UploadPhase.WAITING, UploadPhase.UPLOADING -> OutlinedButton(onClick = { onPause(row.id) }) { IconLabel(PauseIcon, stringResource(R.string.upload_pause)) }
+                        UploadPhase.PAUSED -> OutlinedButton(onClick = { onResume(row.id, null) }) { IconLabel(Icons.Default.PlayArrow, stringResource(R.string.upload_resume)) }
                         UploadPhase.RETRYABLE, UploadPhase.FAILED, UploadPhase.EXPIRED -> {
-                            if (eligible(row) || runningSince != null) OutlinedButton(onClick = { onPause(row.id) }) { Text(stringResource(R.string.upload_pause)) }
-                            OutlinedButton(onClick = { onRetry(row.id, null) }, enabled = canMutate && runningSince == null) { Text(stringResource(R.string.retry)) }
+                            if (eligible(row) || runningSince != null) OutlinedButton(onClick = { onPause(row.id) }) { IconLabel(PauseIcon, stringResource(R.string.upload_pause)) }
+                            OutlinedButton(onClick = { onRetry(row.id, null) }, enabled = canMutate && runningSince == null) { IconLabel(Icons.Default.Refresh, stringResource(R.string.retry)) }
                         }
                         UploadPhase.NEEDS_FILE -> OutlinedButton(enabled = canMutate, onClick = {
                             replacementId = row.id
                             pickerContext = selectionContext
                             try { original.launch(arrayOf("image/*", "video/*")); pickerIssue = null }
                             catch (_: Exception) { pickerIssue = UploadIssue.FILE_ACCESS }
-                        }) { Text(stringResource(R.string.upload_original)) }
+                        }) { IconLabel(FileIcon, stringResource(R.string.upload_original)) }
                         else -> Unit
                     }
-                    if (row.phase !in setOf(UploadPhase.PREPARING, UploadPhase.WAITING, UploadPhase.UPLOADING, UploadPhase.QUEUED, UploadPhase.PROCESSING)) TextButton(enabled = canMutate && resolvingId == null, onClick = { onDismiss(row.id) }) { Text(stringResource(R.string.upload_dismiss)) }
+                    if (row.phase !in setOf(UploadPhase.PREPARING, UploadPhase.WAITING, UploadPhase.UPLOADING, UploadPhase.QUEUED, UploadPhase.PROCESSING, UploadPhase.CONFLICT)) TextButton(enabled = canMutate && resolvingId == null, onClick = { onDismiss(row.id) }) { IconLabel(Icons.Default.Close, stringResource(R.string.upload_dismiss)) }
                 }
             }
         } }
@@ -171,7 +187,7 @@ fun uploadIssueLabel(issue: UploadIssue): Int = when (issue) {
             Text(filename, maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             Text(stringResource(R.string.upload_slow_help))
         } },
-        confirmButton = { TextButton(onClick = { continueUpload(); onStop() }) { Text(stringResource(R.string.upload_stop)) } },
-        dismissButton = { TextButton(onClick = ::continueUpload) { Text(stringResource(R.string.upload_resume)) } },
+        confirmButton = { TextButton(onClick = { continueUpload(); onStop() }) { IconLabel(PauseIcon, stringResource(R.string.upload_stop)) } },
+        dismissButton = { TextButton(onClick = ::continueUpload) { IconLabel(Icons.Default.PlayArrow, stringResource(R.string.upload_resume)) } },
     )
 }

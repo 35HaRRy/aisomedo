@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only files handed to an external viewer: videos (saved Reel, media previews) and the logo preview. -->
+<paths>
+    <cache-path name="shared" path="shared/" />
+</paths>

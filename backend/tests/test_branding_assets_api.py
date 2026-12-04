@@ -170,3 +170,45 @@ def test_card_duration_requires_positive_integer(tmp_path: Path, duration: objec
     asset = uploaded.json()["asset"]
     assert client.patch("/api/settings/branding", headers=headers,
                         json={"intro_asset": asset, "intro_duration": duration}).status_code == 422
+
+
+def test_logo_name_and_date_round_trip(tmp_path: Path) -> None:
+    client, _, pairing, _ = make_app(tmp_path)
+    headers = bearer(pair_device(client, pairing))
+    url = "/api/settings/branding/assets"
+    named = client.post(url, headers=headers, content=png(), params={"name": "dir/Logo ş.png"})
+    assert named.status_code == 201
+    assert client.post(
+        url, headers=headers, content=png(), params={"name": "bad\x00.png"}
+    ).status_code == 422
+    patch = "/api/settings/branding"
+    client.patch(patch, headers=headers, json={"logo_asset": named.json()["asset"]})
+    body = client.get("/api/settings/branding", headers=headers).json()
+    assert body["logo_name"] == "Logo ş.png"
+    assert body["logo_updated_at"]
+    unnamed = client.post(url, headers=headers, content=png()).json()["asset"]
+    body = client.patch(patch, headers=headers, json={"logo_asset": unnamed}).json()
+    assert body["logo_name"] is None and body["logo_updated_at"]
+    cleared = client.patch(patch, headers=headers, json={"logo_asset": None}).json()
+    assert cleared["logo_name"] is None and cleared["logo_updated_at"] is None
+
+
+def test_unwritable_name_sidecar_still_saves_the_upload(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dojo import BrandingAssets
+
+    def fail(*_: object) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(BrandingAssets, "save_name", fail)
+    client, _, pairing, _ = make_app(tmp_path)
+    headers = bearer(pair_device(client, pairing))
+    uploaded = client.post(
+        "/api/settings/branding/assets", headers=headers, content=png(), params={"name": "Logo.png"}
+    )
+    assert uploaded.status_code == 201
+    body = client.patch(
+        "/api/settings/branding", headers=headers, json={"logo_asset": uploaded.json()["asset"]}
+    ).json()
+    assert body["logo_name"] is None and body["logo_updated_at"]

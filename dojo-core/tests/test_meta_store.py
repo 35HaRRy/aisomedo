@@ -79,3 +79,16 @@ def test_stale_worker_cannot_update_replaced_database_connection(pg_store):
     assert health is None and token is None
     assert pg_store.get_meta_status().health == "healthy"
     assert pg_store.get_raw_active() == ("new-cipher", None)
+
+
+def test_delete_active_removes_connection(pg_store):
+    pg_store.upsert_active(
+        ig_user_id="178414000000001", ig_username="dojo", page_id=None, page_name=None,
+        encrypted_token="encrypted", token_expires_at=None, health="healthy",
+        last_checked_at=NOW, last_refreshed_at=None, last_error=None,
+        connection_type="instagram_login",
+    )
+    assert pg_store.delete_active() is True
+    assert pg_store.get_meta_status() is None
+    assert pg_store.get_active_snapshot() is None
+    assert pg_store.delete_active() is False

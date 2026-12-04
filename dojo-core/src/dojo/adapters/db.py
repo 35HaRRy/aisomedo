@@ -2162,6 +2162,16 @@ class PostgresStore:
             )
             return status, row.encrypted_token
 
+    @emits("settings", "setup", "dashboard", result=True)
+    def delete_active(self) -> bool:
+        with self._session() as session:
+            row = session.scalar(select(MetaConnectionRow))
+            if row is None:
+                return False
+            session.delete(row)
+            session.commit()
+            return True
+
     @emits(result=True)
     def upsert_active(
         self,

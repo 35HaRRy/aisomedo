@@ -34,6 +34,7 @@ export const API_PATHS: readonly string[] = [
   "/api/media/uploads/{upload_id}/conflicts/{target_media_id}/preview",
   "/api/media/uploads/{upload_id}/ranges",
   "/api/media/uploads/{upload_id}/resolve",
+  "/api/meta/instagram",
   "/api/meta/instagram/token",
   "/api/meta/oauth/attempts/{attempt_id}",
   "/api/meta/oauth/attempts/{attempt_id}/select",
@@ -157,6 +158,8 @@ export type BrandingDefaultsOut = {
   "intro_asset": string | null;
   "intro_duration": number | null;
   "logo_asset": string | null;
+  "logo_name"?: string | null;
+  "logo_updated_at"?: string | null;
   "outro_asset": string | null;
   "outro_duration": number | null;
 };

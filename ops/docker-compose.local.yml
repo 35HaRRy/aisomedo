@@ -4,7 +4,7 @@ services:
     environment:
       SITE_ADDRESS: ":80"
     ports:
-      - "127.0.0.1:9081:80"
+      - "0.0.0.0:9081:80"
     restart: "no"
   db:
     restart: "no"

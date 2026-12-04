@@ -1,6 +1,8 @@
 package com.dojo.aisomedo.reviews
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -8,6 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.dojo.aisomedo.R
+import com.dojo.aisomedo.ui.*
 import com.dojo.aisomedo.api.ReviewDetailOut
 import com.dojo.aisomedo.ui.NativeVideo
 import kotlinx.coroutines.*
@@ -53,7 +56,7 @@ import java.io.File
             }
             if (failed) {
                 Text(stringResource(R.string.review_preview_error), color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("review-preview-error"))
-                TextButton(onClick = { revoke(); file?.delete(); attempt++ }) { Text(stringResource(R.string.retry)) }
+                TextButton(onClick = { revoke(); file?.delete(); attempt++ }) { IconLabel(Icons.Default.Refresh, stringResource(R.string.retry)) }
             }
         }
     }

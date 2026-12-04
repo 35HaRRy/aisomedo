@@ -34,7 +34,7 @@ class UploadNotifications(private val context: Context) {
             val total = row.size ?: 0
             val received = row.status?.receivedBytes ?: 0
             val percent = if (total > 0) (received.toDouble() / total * 100).toInt().coerceIn(0, 100) else 0
-            val text = context.getString(phaseLabel(row.phase)) + if (total > 0 && row.phase != UploadPhase.PREPARING) " · " + context.getString(R.string.upload_bytes, received, total, percent) else ""
+            val text = context.getString(phaseLabel(row.phase)) + if (total > 0 && row.phase != UploadPhase.PREPARING) " · " + context.getString(R.string.upload_bytes, android.text.format.Formatter.formatShortFileSize(context, received), android.text.format.Formatter.formatShortFileSize(context, total), percent) else ""
             builder.setSubText(text).setProgress(100, percent, row.phase == UploadPhase.PREPARING || total == 0L)
             if (eligible(row)) {
                 val pause = Intent(context, UploadPauseReceiver::class.java).setAction("com.dojo.aisomedo.PAUSE_UPLOAD")

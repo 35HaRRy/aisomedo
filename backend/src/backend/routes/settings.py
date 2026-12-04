@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, time
+from datetime import date, datetime, time
 
 from dojo import (
     BrandingAssetNotFound,
@@ -58,6 +58,8 @@ class BrandingDefaultsOut(BaseModel):
     outro_asset: str | None
     outro_duration: float | None
     caption_template: str | None
+    logo_name: str | None = None
+    logo_updated_at: datetime | None = None
 
 
 class BrandingPatchIn(BrandingDefaultsIn):
@@ -98,6 +100,12 @@ class ReminderPolicyOut(BaseModel):
     timezone: str
 
 
+def _branding_out(publishing: DojoPublishing, config: BrandingConfig) -> BrandingDefaultsOut:
+    described = BrandingAssets(publishing.media_root).describe(config.logo_asset)
+    name, updated = described if described else (None, None)
+    return BrandingDefaultsOut(**config.to_dict(), logo_name=name, logo_updated_at=updated)
+
+
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
@@ -108,7 +116,7 @@ def get_branding_defaults(
     _client: Client = Depends(get_current_client),
     publishing: DojoPublishing = Depends(get_publishing),
 ) -> BrandingDefaultsOut:
-    return BrandingDefaultsOut(**publishing.get_branding_defaults().to_dict())
+    return _branding_out(publishing, publishing.get_branding_defaults())
 
 
 @router.put("/branding", response_model=BrandingDefaultsOut)
@@ -121,7 +129,7 @@ def set_branding_defaults(
         BrandingConfig(**body.model_dump()), requester=str(client.id),
         apply_to_draft=True,
     )
-    return BrandingDefaultsOut(**config.to_dict())
+    return _branding_out(publishing, config)
 
 
 @router.patch("/branding", response_model=BrandingDefaultsOut)
@@ -149,7 +157,7 @@ def patch_branding_defaults(
         )
     except BrandingInvalid as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return BrandingDefaultsOut(**result.to_dict())
+    return _branding_out(publishing, result)
 
 
 @router.get("/plan", response_model=PlanOut)

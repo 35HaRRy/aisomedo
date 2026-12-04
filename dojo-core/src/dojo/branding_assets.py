@@ -6,6 +6,7 @@ import re
 import subprocess
 import warnings
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from uuid import uuid4
@@ -191,3 +192,29 @@ class BrandingAssets:
         ):
             raise BrandingAssetNotFound("branding asset not found")
         return path
+
+    def save_name(self, asset_id: str, name: str) -> None:
+        """Store the original file name beside the asset; the sidecar is never an asset."""
+        path = self.resolve(asset_id)
+        sidecar = path.with_suffix(".json")
+        temporary = path.with_name(f".{sidecar.name}.tmp")
+        try:
+            temporary.write_text(json.dumps({"name": name}), encoding="utf-8")
+            temporary.replace(sidecar)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+    def describe(self, reference: str | None) -> tuple[str | None, datetime] | None:
+        """Original name (if recorded) and last-modified time, or None if the asset is gone."""
+        if not reference or not reference.startswith("branding/assets/"):
+            return None
+        try:
+            path = self.resolve(reference.removeprefix("branding/assets/"))
+            updated = datetime.fromtimestamp(path.stat().st_mtime, UTC)
+        except (BrandingAssetNotFound, OSError):
+            return None
+        try:
+            name = json.loads(path.with_suffix(".json").read_text(encoding="utf-8")).get("name")
+        except (OSError, ValueError, AttributeError):
+            name = None
+        return (name if isinstance(name, str) and name else None), updated
