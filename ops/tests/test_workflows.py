@@ -43,6 +43,21 @@ def test_signing_preparation_fails_closed_without_inputs(tmp_path, missing):
     assert not (tmp_path / "android-release.jks").exists()
 
 
+def test_release_requires_firebase_config(tmp_path):
+    wf = workflow("android-release.yml")
+    step = next(s for s in wf["jobs"]["release"]["steps"]
+                if s.get("name") == "Require Firebase config")
+    result = run_step(step, tmp_path, {"GOOGLE_SERVICES_JSON": "",
+                                       "GITHUB_WORKSPACE": str(tmp_path)})
+    assert result.returncode != 0
+    assert not (tmp_path / "android/app/google-services.json").exists()
+
+    result = run_step(step, tmp_path, {"GOOGLE_SERVICES_JSON": '{"project":1}',
+                                       "GITHUB_WORKSPACE": str(tmp_path)})
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "android/app/google-services.json").read_text() == '{"project":1}'
+
+
 def test_android_pipeline_verifies_before_publication():
     wf = workflow("android-release.yml")
     assert wf.get("on", wf.get(True))["push"]["tags"] == ["android-v*"]

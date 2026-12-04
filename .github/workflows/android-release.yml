@@ -46,6 +46,22 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/android-release.jks"
           test -s "$RUNNER_TEMP/android-release.jks"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/android-release.jks" >> "$GITHUB_ENV"
+      # FCM registration only works when the APK is built with this file; the
+      # Gradle plugin is optional, so a missing file silently ships a build
+      # that can never receive notifications.
+      - name: Require Firebase config
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GOOGLE_SERVICES_JSON" ]]; then
+            echo "Missing GOOGLE_SERVICES_JSON environment secret" >&2
+            exit 1
+          fi
+          target="${GITHUB_WORKSPACE:-.}/android/app/google-services.json"
+          mkdir -p "$(dirname "$target")"
+          printf '%s' "$GOOGLE_SERVICES_JSON" > "$target"
+          test -s "$target"
       - name: Build and check signed release
         working-directory: android
         env:
